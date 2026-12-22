@@ -1,0 +1,408 @@
+/**
+ * PET-SENSE AI Proxy Worker (Standalone — 40종 행동학 룰북 완전 내장)
+ * Endpoints:
+ *   GET  /api/health  -> 연결 상태, API 키 등록 여부, 룰북 개수, 모델 체인 확인
+ *   POST /api/analyze -> 멀티모달 프레임(1~6장) + 오디오 + 실측 수치 + 사투리 분석
+ *
+ * 환경 변수 (Settings -> Variables and Secrets)
+ *   GEMINI_API_KEY           (필수, Secret) Google AI Studio Gemini API 키
+ *   MODEL_STANDARD           (선택) 기본 모델 — 미지정 시 gemini-3.5-flash-lite
+ *   MODEL_DEEP               (선택) 정밀 모드 첫 모델 — 미지정 시 MODEL_STANDARD
+ *   MODEL_FALLBACK_MODELS    (선택) 쉼표 구분 폴백 모델 목록
+ *   DAILY_LIMIT              (선택) KV 사용 시 1일 한도 (기본 30)
+ *   ALLOWED_ORIGINS          (선택) CORS 허용 Origin (쉼표 구분, 기본 *)
+ */
+
+// 2026-12 기준 신규 Gemini API 키에서는 gemini-2.5-flash / gemini-2.5-flash-lite 가
+// 404("no longer available to new users")를 반환합니다. 실제 동작하는 gemini-3.5-flash-lite 를
+// 기본으로 두고, 실패(404/400/429/5xx) 시 아래 순서로 자동 폴백합니다.
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const DEFAULT_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash"
+];
+const GEMINI_TIMEOUT_MS = 45000;
+const GEMINI_BUDGET_MS = 55000;
+const REQUIRED_RESULT_KEYS = [
+  "status", "primaryState", "confidence", "painAlertLevel", "vocalCode",
+  "matchedPatternId", "dialectApplied", "dialectReason",
+  "indicators", "actionGuide", "disclaimer"
+];
+
+const MASTER_RULES = [
+  // ================= 강아지 20종 =================
+  { id: "dog_01", sp: "dog", pri: "medium", cat: "갈등 회피·거절(입술 핥기)", mis: "간식 기대·입맛 다심", vis: "귀 약간 뒤/시선 회피/꼬리 낮음/고개 돌리며 코끝 빠르게 핥음", ac: "silent(0Hz)", ctx: "만짐,안기,혼남,접근", act: "접촉을 멈추고 반 걸음 물러나 공간을 주세요. 정면 응시를 피하면 긴장이 풀립니다." },
+  { id: "dog_02", sp: "dog", pri: "medium", cat: "긴장 완화·스트레스 하품", mis: "졸림·심심함", vis: "귀 뒤로 당김/입 크게 벌리되 눈가 긴장/직후 몸 털기 동반", ac: "high_short(450-950Hz,0.4-1.2s)", ctx: "훈육,병원,미용,낯선환경", act: "스스로 진정하려는 신호이므로 훈육·자극을 중단하고 2~3분 쉬게 해주세요." },
+  { id: "dog_03", sp: "dog", pri: "high", cat: "방어 경고·물기 직전(고래눈·경직)", mis: "눈치 보며 얌전히 있음", vis: "귀 납작 눕힘/고개 고정한 채 흰자위(고래눈)/꼬리·몸 돌처럼 경직", ac: "low_growl_or_hiss(80-260Hz,0.5-2.5s)", ctx: "밥그릇,장난감,수면중접촉,억지안기", act: "즉시 손을 떼고 천천히 물러나세요. 으르렁거림을 혼내면 경고 없이 물게 됩니다." },
+  { id: "dog_04", sp: "dog", pri: "low", cat: "긍정적 놀이 요청(플레이 바우)", mis: "공격 자세로 덤빔", vis: "귀 앞쪽/부드러운 눈/꼬리 크게 유연 흔듦/앞다리 낮추고 엉덩이 들며 탄력 움직임", ac: "pant_or_purr(500-1200Hz,0.15-0.4s)", ctx: "장난감,산책,놀이,귀가", act: "과열되지 않게 30초 놀이 후 5초 멈춤 규칙으로 에너지를 해소해 주세요." },
+  { id: "dog_05", sp: "dog", pri: "high", cat: "스트레스·열·불편 헐떡임", mis: "입 벌리고 웃고 있음", vis: "귀 뒤로 눕힘/동공 확대/꼬리 말림/입꼬리 길게 당겨지고 빠른 복식 호흡", ac: "pant_or_purr(300-1800Hz,2-5s)", ctx: "차량이동,소음,낯선장소,휴식중발생", act: "온도·물 섭취를 확인하고 조용한 공간으로 옮기세요. 원인 없이 지속되면 수의사 상담을 권장합니다." },
+  { id: "dog_06", sp: "dog", pri: "medium", cat: "영역 경계·알림 짖음", mis: "습관적 소음", vis: "귀 소리방향 꼿꼿/목표 응시/꼬리 높고 좁게 떨림/앞다리 체중·등털 섬", ac: "mid_short_repeat(250-650Hz,0.2-0.5s)", ctx: "택배,초인종,복도소리,창밖", act: "소리 지르면 함께 경계하는 줄 압니다. 시야를 차단하고 반대편으로 불러 주의 전환하세요." },
+  { id: "dog_07", sp: "dog", pri: "low", cat: "요구·관심 끌기 짖음", mis: "화풀이·분노", vis: "귀 앞쪽/보호자와 원하는 물건 번갈아 응시/앞발로 톡톡 침", ac: "high_short(600-1300Hz,0.15-0.3s)", ctx: "밥,간식,산책,관심부족", act: "짖을 때 바로 들어주면 강화됩니다. 짖음이 멈추고 3초 조용할 때 반응해 주세요." },
+  { id: "dog_08", sp: "dog", pri: "medium", cat: "분리불안·고립 스트레스", mis: "심심한 투정", vis: "귀 처짐/미간 찌푸림·현관 응시/문 앞 서성임(Pacing)·문 긁기", ac: "low_long(550-1600Hz,1-4s)", ctx: "외출준비,외출직후,격리", act: "출입 시 과한 인사를 줄이고 오래 핥는 노즈워크를 남겨두세요. 파괴행동 동반 시 분리훈련이 필요합니다." },
+  { id: "dog_09", sp: "dog", pri: "medium", cat: "긴장형 유화(배 보이기)", mis: "배 만져달라고 좋아함", vis: "귀 납작/눈 가늘게 피함/꼬리 배 쪽 감음/배 보이나 뒷다리 어색하고 몸 경직", ac: "silent(400-900Hz)", ctx: "낯선사람,혼난직후,위에서접근", act: "해치지 말라는 유화 신호이므로 배를 만지지 말고 옆으로 낮춰 앉아 기다려 주세요." },
+  { id: "dog_10", sp: "dog", pri: "critical", cat: "통증·신체 불편 의심", mis: "노화·기운없음·삐짐", vis: "귀 힘없이 처짐/눈 흐리고 미간 주름/등 둥글게 웅크림·특정 부위 집착 핥기", ac: "low_long(150-700Hz,0.3-2s)", ctx: "휴식,기상시,접촉시,식욕저하", act: "아픈 부위를 누르거나 산책을 강행하지 말고 관찰 기록을 지참해 수의사 상담을 권장합니다." },
+  { id: "dog_11", sp: "dog", pri: "medium", cat: "산책 공포·이동 거부", mis: "고집 피움·산책 싫음", vis: "귀 납작/도로·소음 경계/꼬리 다리사이 말림/네 다리 버티며 뒤로 체중 이동", ac: "silent(450-1100Hz)", ctx: "산책도로,낯선구간,오토바이소음", act: "줄을 억지로 당기지 말고 1~2분 관찰 시간을 준 뒤 안전한 쪽으로 2~3m 물러나 보상하세요." },
+  { id: "dog_12", sp: "dog", pri: "high", cat: "타견 대면 긴장·충돌 전조", mis: "꼬리 흔드니 인사 원함", vis: "귀 앞 쏠림/정면 고정 응시(Hard Stare)/꼬리 높고 뻣뻣하게 좁게 떨림/보폭 뻣뻣", ac: "low_growl_or_hiss(90-280Hz,0.4-1.5s)", ctx: "타견조우,운동장,팽팽한줄", act: "높고 뻣뻣한 꼬리는 고각성 경계입니다. 정면 접근을 피하고 곡선으로 거리를 벌리세요." },
+  { id: "dog_13", sp: "dog", pri: "low", cat: "회피성 냄새 맡기(전위 행동)", mis: "맛있는 냄새 탐색", vis: "귀 옆뒤/코는 바닥이나 시선은 상대 살핌/갑자기 바닥 킁킁 또는 몸 긁기", ac: "silent(0Hz)", ctx: "낯선대상근접,반복명령,혼난직후", act: "긴장을 피하려는 건강한 갈등 회피 행동이므로 방해하지 말고 기다려 주세요." },
+  { id: "dog_14", sp: "dog", pri: "high", cat: "자원 지키기 초기 경고", mis: "밥이 맛있어 집중함", vis: "귀 뒤/고개 숙이고 눈만 치켜떠 손 주시/꼬리 정지/밥그릇·껌 덮고 급하게 먹음", ac: "low_growl_or_hiss(85-250Hz,0.5-2s)", ctx: "식사중,개껌,새장난감", act: "억지로 뺏지 말고 근처에 더 맛있는 간식을 던져주고 물러나는 '접근=이득' 연습을 하세요." },
+  { id: "dog_15", sp: "dog", pri: "high", cat: "수면·휴식 공간 방해 경고", mis: "갑자기 성격이 나빠짐", vis: "귀 납작/고개 안 들고 시선 고정/상체 경직·윗입술 미세 들림", ac: "low_growl_or_hiss(80-220Hz,0.4-1.5s)", ctx: "수면중접촉,소파내려보낼때", act: "잠든 개를 바로 만지지 말고 이름으로 깨운 뒤 접촉하고, 이동은 바닥에 간식을 던져 유도하세요." },
+  { id: "dog_16", sp: "dog", pri: "medium", cat: "흥분 과열·감정 조절 한계", mis: "악의적 물기·더 놀자 함", vis: "귀 산만/동공 확대·초점 불안/꼬리 거칠게 회전/소매·손 점프하며 덥석 묾", ac: "high_short(550-1400Hz,0.15-0.35s)", ctx: "격한놀이후,귀가직후", act: "밀거나 소리치면 놀이로 착각합니다. 장난감을 치우고 등을 돌려 30초 무반응으로 진정시키세요." },
+  { id: "dog_17", sp: "dog", pri: "critical", cat: "복통 의심 기도 자세(응급 점검)", mis: "기지개·놀이 자세", vis: "귀 처짐/고통스러운 미간/꼬리 안 흔듦/앞다리 낮추고 엉덩이 든 자세 10초+ 유지·침흘림", ac: "low_long(150-500Hz,0.5-2.5s)", ctx: "식후,휴식중,구토설사동반", act: "꼬리 흔듦 없는 경직된 기도 자세는 급성 복통 징후일 수 있습니다. 금식 유지 후 즉시 병원 진료를 권장합니다." },
+  { id: "dog_18", sp: "dog", pri: "high", cat: "노령견 방향감각 저하·야간 불안", mis: "잠 줄어든 단순 투정", vis: "귀 둔감/벽·허공 멍한 응시/구석 끼임·목적 없는 빙글빙글 배회", ac: "low_long(300-900Hz,0.6-2.5s)", ctx: "야간새벽,어두운실내,10세이상", act: "야간 무드등과 안전 동선을 확보하고 인지기능·시청력·관절통 평가를 위해 수의사 상담을 권장합니다." },
+  { id: "dog_19", sp: "dog", pri: "low", cat: "완전한 이완·안정 상태", mis: "특이 없음(건강 기준)", vis: "귀 자연 이완/부드러운 눈/꼬리 편안/옆으로 눕거나 배 드러내도 사지 힘 풀림", ac: "silent(100-350Hz)", ctx: "산책후휴식,보호자곁", act: "매우 안정된 상태입니다. 휴식을 방해하지 말고 조용히 지켜봐 주세요." },
+  { id: "dog_20", sp: "dog", pri: "low", cat: "신뢰 표현·친밀 교감 요청", mis: "지배하려는 서열 행동", vis: "귀 부드럽게 뒤/온화한 눈맞춤/엉덩이까지 흔드는 꼬리/다리에 몸 기대고 앞발 올림", ac: "silent(180-450Hz)", ctx: "귀가,소파휴식,쓰다듬기중단", act: "깊은 신뢰의 표현입니다. 가슴이나 어깨 옆쪽을 부드럽게 쓰다듬어 화답해 주세요." },
+
+  // ================= 고양이 20종 =================
+  { id: "cat_01", sp: "cat", pri: "critical", cat: "안면 긴장·통증 의심(FGS 고위험)", mis: "졸려서 눈 감고 쉼", vis: "귀 옆으로 벌어지고 바깥 회전/눈 가늘게 긴장/주둥이 팽팽·수염 직선/머리 어깨 아래 숙임", ac: "silent(150-450Hz)", ctx: "구석은신,식사거부,활동저하", act: "수면·그루밍 중이 아닌데 이 표정이 지속되면 통증 가능성이 높습니다. 식사·배변 메모와 함께 수의사 진료를 권장합니다." },
+  { id: "cat_02", sp: "cat", pri: "high", cat: "접촉 과자극·물기 직전 경고", mis: "가만히 꼬리 흔드니 좋아함", vis: "귀 옆 30-45도 비행기귀/동공 급확대·손 주시/꼬리 끝 톡톡/등 피부 미세 떨림", ac: "silent(180-420Hz,0.3-1s)", ctx: "쓰다듬기,배접촉,빗질,안기", act: "즉시 손을 떼고 피할 출구를 열어주세요. 다음엔 턱·뺨만 짧게 만지고 꼬리 움직임 전에 멈추세요." },
+  { id: "cat_03", sp: "cat", pri: "low", cat: "식사·간식 요구", mis: "어디 아파서 욺", vis: "귀 앞 쫑긋/또렷한 눈맞춤/꼬리 수직+끝 물음표/다리 비비며 밥그릇 안내", ac: "high_short(450-950Hz,0.4-1.1s)", ctx: "식사전후,주방앞,기상직후", act: "급여 시간을 확인하세요. 정해진 시간 외 울 때마다 간식을 주면 요구 울음이 습관화됩니다." },
+  { id: "cat_04", sp: "cat", pri: "medium", cat: "고립·불안·탐색 울음", mis: "심심해서 부름", vis: "귀 사방 회전/동공 확대 두리번/꼬리 낮음/몸 낮추고 닫힌 문·낯선 방 배회", ac: "low_long(250-620Hz,1-2.8s)", ctx: "이동장,닫힌문,낯선환경,야간", act: "익숙한 냄새 담요와 숨숨집을 제공하세요. 노령묘가 밤마다 길게 울면 혈압·갑상선·인지 점검을 권장합니다." },
+  { id: "cat_05", sp: "cat", pri: "low", cat: "반가움·안정·애정 교감", mis: "졸림·감기 콧소리", vis: "귀 편안/천천히 눈 감았다 뜨기(눈키스)/꼬리 부드럽게 세움/뺨 비비기·꾹꾹이", ac: "chatter_or_trill(220-650Hz,0.3-1s)", ctx: "귀가,눈마주침,휴식", act: "보호자도 똑같이 천천히 눈을 감았다 떠 주며 긍정 신호로 화답해 주세요." },
+  { id: "cat_06", sp: "cat", pri: "high", cat: "공포·방어적 위협(하악질)", mis: "사납고 먼저 공격하려 함", vis: "귀 머리 납작/동공 최대 확대/꼬리 털 부풂/등 아치형 또는 작게 웅크려 뒷걸음", ac: "low_growl_or_hiss(150-4000Hz,0.4-2s)", ctx: "낯선동물,방문자,목욕,강제포획", act: "극도의 공포에서 나온 거리두기 경고입니다. 시선을 피하고 조용히 비켜 숨을 곳으로 가게 두세요." },
+  { id: "cat_07", sp: "cat", pri: "low", cat: "사냥 본능·좌절 흥분(채터링)", mis: "턱 떨림·치아 이상", vis: "귀 목표 고정/동공 확대 창밖 응시/꼬리 끝 빠른 흔듦/낮춘 자세서 턱 빠르게 떨림", ac: "chatter_or_trill(800-2800Hz,0.1-0.3s)", ctx: "창밖새벌레,닿지않는장난감", act: "정상적인 사냥 흥분입니다. 낚싯대로 직접 잡아서 물 수 있는 놀이를 5분 해주면 해소됩니다." },
+  { id: "cat_08", sp: "cat", pri: "medium", cat: "긴장형 식빵 자세(경계 대기)", mis: "식빵 굽고 있어 편안함", vis: "귀 레이더 회전/동공 다소 확대 경계/꼬리 꽉 밀착/배가 덜 닿고 뛰쳐나갈 듯 팽팽함", ac: "silent(0Hz)", ctx: "방문객,공사소음,다묘갈등직후", act: "억지로 만지지 말고 소음원을 줄이거나 높은 캣타워·은신처 접근을 보장해 주세요." },
+  { id: "cat_09", sp: "cat", pri: "high", cat: "자가 진정 골골송(통증·스트레스 가능)", mis: "골골거리니 건강하고 기분 좋음", vis: "귀 옆뒤 벌어짐/눈 가늘거나 동공 과확대/웅크려 숨거나 빠른 호흡", ac: "pant_or_purr(25-150Hz,2-5s)", ctx: "병원,부상후,구석은신,식욕저하", act: "고양이는 통증·스트레스를 달래려 골골송을 부릅니다. 식사 거부·움직임 저하가 있으면 진료를 권장합니다." },
+  { id: "cat_10", sp: "cat", pri: "medium", cat: "환경 불만·화장실 점검 요구", mis: "배고프거나 심심함", vis: "귀 예민/화장실·물그릇·문 반복 응시/꼬리 좌우 흔듦/화장실 밖 바닥 긁기", ac: "mid_short_repeat(350-750Hz,0.4-1.2s)", ctx: "화장실앞,물그릇,닫힌문", act: "모래 청결·신선한 물·방문을 확인하세요. 화장실을 들락거리나 소변이 안 나오면 즉시 병원 진료가 필요합니다." },
+  { id: "cat_11", sp: "cat", pri: "high", cat: "다묘 실제 싸움·심각한 갈등", mis: "격한 우다다 장난", vis: "귀 완전 납작/고정 응시/병솔 꼬리/역할 교대 없이 일방 추격·털 날림", ac: "low_growl_or_hiss(200-3500Hz,0.5-3s)", ctx: "다묘합사,좁은복도,전가공격", act: "맨손 대신 담요·박스로 시야를 가려 분리하고 수 시간 이상 격리 및 자원 분산이 필요합니다." },
+  { id: "cat_12", sp: "cat", pri: "low", cat: "다묘 건강한 레슬링 놀이", mis: "싸우는 줄 알고 강제 분리", vis: "귀 앞쪽 위주/꼬리 안 부풂/쫓고 쫓기는 역할 교대·1~2초 멈춤·배 보이며 뒹귐", ac: "silent(300-900Hz)", ctx: "다묘활동시간,넓은거실", act: "정상적인 사회성 놀이입니다. 단 한쪽이 비명을 지르거나 숨기만 하면 장난감으로 종료해 주세요." },
+  { id: "cat_13", sp: "cat", pri: "medium", cat: "다묘 무언의 길막·영역 압박", mis: "안 싸우고 쳐다보니 사이 좋음", vis: "압박측 눈 안 깜빡이고 고정 응시/피해측 귀 젖히고 꼬리 깔고 우회/화장실·문틀 통로 차단", ac: "silent(0Hz)", ctx: "화장실통로,복도,배변실수", act: "화장실·물·밥그릇을 '고양이 수+1개' 이상 다른 동선에 분산하고 수직 우회로를 마련하세요." },
+  { id: "cat_14", sp: "cat", pri: "low", cat: "사냥 욕구 불만·발목 매복", mis: "보호자를 싫어해 묾", vis: "귀 앞 고정/움직이는 발목 집중/꼬리 끝 살랑/가구 뒤 낮게 엎드려 엉덩이 흔듦", ac: "silent(400-1000Hz)", ctx: "운동부족,지나가는발목,야간", act: "손·발로 놀아주지 말고 멈춘 뒤, 매일 2회 10분씩 낚싯대 사냥 놀이 후 간식 루틴을 만드세요." },
+  { id: "cat_15", sp: "cat", pri: "low", cat: "우다다(정상 에너지 발산)", mis: "갑작스런 이상·발작", vis: "귀 경쾌/동공 확대/꼬리 높이·아치/배변 직후나 저녁 전력질주·게걸음", ac: "chatter_or_trill(350-950Hz,0.2-0.6s)", ctx: "배변직후,저녁새벽,수면후", act: "건강한 발산입니다. 미끄럼 방지 매트를 깔아주세요. 단 배변 후 비명·엉덩이 끌기가 있으면 점검하세요." },
+  { id: "cat_16", sp: "cat", pri: "critical", cat: "배뇨 곤란·비뇨기 이상 의심(응급)", mis: "변비·모래 불만 투정", vis: "귀 벌어짐/고통 표정/화장실 수시 출입·오래 웅크리나 소변 없거나 극소량·생식기 핥기", ac: "low_long(200-650Hz,0.8-2.5s)", ctx: "화장실빈번출입,배뇨실수,수컷고양이", act: "특히 수컷이 12~24시간 소변을 못 보면 생명이 위급할 수 있습니다. 즉시 응급 동물병원 진료를 받으세요." },
+  { id: "cat_17", sp: "cat", pri: "critical", cat: "구강·치아 통증 의심", mis: "사료 편식·까탈스러움", vis: "식사 중 귀 뒤로/씹다 눈 질끈·고개 기울임/사료 떨어뜨림·입 주변 긁기·침흘림", ac: "high_short(400-2200Hz,0.2-0.8s)", ctx: "건사료섭취,하품,그루밍감소", act: "구강 통증 가능성이 높습니다. 입을 억지로 벌리지 말고 부드러운 습식을 주며 동물병원 구강 검진을 받으세요." },
+  { id: "cat_18", sp: "cat", pri: "high", cat: "관절 불편·점프 주저(노령묘)", mis: "나이 들어 게을러짐", vis: "점프·허리 접촉 시 귀 벌어짐/높은 곳 한 번에 못 뛰고 망설임·발톱 기어오름·허리 털 뭉침", ac: "silent(180-450Hz)", ctx: "점프전,화장실턱,7세이상", act: "고양이는 관절염이 있어도 절지 않고 움직임만 줄입니다. 펫 스텝과 낮은 화장실을 두고 수의사와 상담하세요." },
+  { id: "cat_19", sp: "cat", pri: "medium", cat: "강박적 오버그루밍(스트레스·가려움)", mis: "깔끔해서 털 관리 열심히 함", vis: "귀 예민/꼬리 신경질/배·허벅지 안쪽·앞다리 특정 부위만 거칠게 핥아 털 빠짐", ac: "silent(0Hz)", ctx: "환경변화,피부·방광불편", act: "피부 알레르기나 복부 통증 원인일 수 있어 먼저 병원 검진을 받고, 질병이 없으면 스트레스 요인을 줄이세요." },
+  { id: "cat_20", sp: "cat", pri: "medium", cat: "새벽·야간 울음(루틴·노령 점검)", mis: "무조건 배고픔·심술", vis: "귀 소리 탐색/동공 확대/침실 문 앞 서성임 또는 장난감 물고 울기", ac: "low_long(300-850Hz,0.8-2.2s)", ctx: "새벽2-5시,저녁놀이부족,11세이상", act: "젊은 묘는 취침 1시간 전 놀이+식사 후 새벽 무반응이 핵심입니다. 노령묘의 갑작스런 시작은 갑상선·고혈압 검진을 권장합니다." }
+];
+
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  required: [
+    "status", "primaryState", "confidence", "painAlertLevel", "vocalCode",
+    "matchedPatternId", "dialectApplied", "dialectReason",
+    "indicators", "actionGuide", "disclaimer"
+  ],
+  properties: {
+    status: { type: "STRING", enum: ["analyzed", "unreadable"] },
+    primaryState: { type: "STRING" },
+    confidence: { type: "INTEGER" },
+    painAlertLevel: { type: "STRING", enum: ["none", "low", "medium", "high"] },
+    vocalCode: {
+      type: "STRING",
+      enum: ["silent", "high_short", "mid_short_repeat", "low_long", "low_growl_or_hiss", "pant_or_purr", "chatter_or_trill", "unknown"]
+    },
+    matchedPatternId: { type: "STRING" },
+    dialectApplied: { type: "BOOLEAN" },
+    dialectReason: { type: "STRING" },
+    indicators: {
+      type: "OBJECT",
+      required: ["ears", "eyes", "tail", "posture", "vocal"],
+      properties: {
+        ears: { type: "OBJECT", required: ["score", "note"], properties: { score: { type: "STRING" }, note: { type: "STRING" } } },
+        eyes: { type: "OBJECT", required: ["score", "note"], properties: { score: { type: "STRING" }, note: { type: "STRING" } } },
+        tail: { type: "OBJECT", required: ["score", "note"], properties: { score: { type: "STRING" }, note: { type: "STRING" } } },
+        posture: { type: "OBJECT", required: ["score", "note"], properties: { score: { type: "STRING" }, note: { type: "STRING" } } },
+        vocal: { type: "OBJECT", required: ["score", "note"], properties: { score: { type: "STRING" }, note: { type: "STRING" } } }
+      }
+    },
+    actionGuide: { type: "ARRAY", items: { type: "STRING" } },
+    disclaimer: { type: "STRING" }
+  }
+};
+
+function getCorsHeaders(request, env) {
+  const origin = request.headers.get("Origin") || "*";
+  const allowed = (env.ALLOWED_ORIGINS || "*").split(",").map((s) => s.trim());
+  const allowOrigin = allowed.includes("*") || allowed.includes(origin) ? origin : allowed[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Client-Id",
+    "Access-Control-Max-Age": "86400"
+  };
+}
+
+function jsonResp(data, status, corsHeaders) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders }
+  });
+}
+
+async function checkRateLimit(request, env) {
+  if (!env.RATE_LIMIT_KV) return { allowed: true, remaining: 999 };
+  const ip = request.headers.get("CF-Connecting-IP") || "anon";
+  const cid = (request.headers.get("X-Client-Id") || "").slice(0, 32);
+  const today = new Date().toISOString().slice(0, 10);
+  const key = `rl:${today}:${ip}:${cid}`;
+  const limit = Number(env.DAILY_LIMIT || 30);
+  const curr = Number((await env.RATE_LIMIT_KV.get(key)) || "0");
+  if (curr >= limit) return { allowed: false, remaining: 0 };
+  await env.RATE_LIMIT_KV.put(key, String(curr + 1), { expirationTtl: 86400 });
+  return { allowed: true, remaining: limit - curr - 1 };
+}
+
+function buildSystemPrompt(species, dialectContext) {
+  const sp = species === "cat" ? "cat" : "dog";
+  const spName = sp === "cat" ? "고양이" : "강아지";
+  const rulesText = MASTER_RULES
+    .filter((r) => r.sp === sp)
+    .map((r) => `[${r.id}|${r.pri}] ${r.cat} | 오해:${r.mis} | 시각:${r.vis} | 음향:${r.ac} | 맥락:${r.ctx} | 대응:${r.act}`)
+    .join("\n");
+
+  return `당신은 수의행동학 기준을 따르는 ${spName} 행동 관찰 코치다.
+"엄마 사랑해", "간식 줘!" 같은 오락성 창작 번역은 절대 금지하며, 이미지 프레임·오디오·Web Audio 실측 수치·아래 20종 룰북을 객관적으로 대조해 JSON으로만 답하라.
+
+[판단 우선순위 — 엄수]
+1순위(안전 최우선): 급성 통증, 호흡 곤란, 심한 경직, 배뇨/구강/복통 의심(pri: critical/high)이 보이면 [개체 사투리]를 무시하고 통증·경고 신호를 최우선 출력하며 painAlertLevel을 medium 또는 high로 설정한다.
+2순위(직접 관찰): 현재 프레임의 귀·눈·꼬리·자세와 오디오(없으면 시각 중심 명시)를 객관 판독한다. 반려동물이 없거나 심한 역광·흔들림이면 억지 해석 대신 status="unreadable", confidence 20 이하로 답한다.
+3순위(사투리 보정): 2순위 관찰이 모호하거나 여러 의도가 경합할 때만 아래 [개체 사투리]를 반영한다. [개체 특성]의 선천적 특징(접힌 귀, 단미 등)은 감정 신호로 오판하지 않는다.
+
+[의료·법적 안전 규칙]
+- 방광염·췌장염·관절염 등 병명을 단정 진단하지 말고 "~행동 징후가 관찰됩니다", "수의사 상담을 권장합니다"로 표현한다.
+- disclaimer는 반드시 "본 결과는 AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다."로 고정한다.
+
+[${spName} 판독 기준 룰북 20종]
+${rulesText}
+
+[개체 사투리 및 신체 특성]
+${dialectContext ? dialectContext.slice(0, 450) : "등록된 사투리 없음"}`;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buildModelChain(env, mode) {
+  const list = [];
+  const push = (raw) => {
+    if (!raw) return;
+    for (const part of String(raw).split(",")) {
+      const m = part.trim();
+      if (m && !list.includes(m)) list.push(m);
+    }
+  };
+  push(mode === "deep" ? (env.MODEL_DEEP || env.MODEL_STANDARD) : env.MODEL_STANDARD);
+  push(env.MODEL_FALLBACK_MODELS);
+  for (const m of DEFAULT_MODELS) push(m);
+  return list.slice(0, 6);
+}
+
+function parseJsonLoose(raw) {
+  let c = String(raw ?? "").trim();
+  c = c.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const a = c.indexOf("{");
+  const b = c.lastIndexOf("}");
+  if (a !== -1 && b > a) c = c.slice(a, b + 1);
+  try {
+    return JSON.parse(c);
+  } catch (_) {
+    const fixed = c
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+    return JSON.parse(fixed);
+  }
+}
+
+function geminiErr(message, status, retryable, detail) {
+  return { isGeminiError: true, message, status, retryable, detail: detail || "" };
+}
+
+async function callGeminiModel(model, requestBody, apiKey, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    // API 키는 URL 쿼리(?key=)가 아니라 x-goog-api-key 헤더로만 전달합니다 (URL·로그 노출 방지).
+    const res = await fetch(`${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(requestBody),
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    let j = null;
+    try { j = JSON.parse(text); } catch (_) { j = null; }
+
+    if (!res.ok) {
+      const st = res.status;
+      const detail = j && j.error && j.error.message ? String(j.error.message).slice(0, 180) : `HTTP ${st}`;
+      // 401/403 은 키 문제(재시도·모델 변경 무의미), 400 은 요청 문제, 404 는 모델 종료 → 다음 모델/즉시 실패
+      const retryable = !(st === 401 || st === 403 || st === 400);
+      throw geminiErr(`gemini_http_${st}`, st, retryable, detail);
+    }
+
+    const cand = j && j.candidates && j.candidates[0];
+    if (!cand) {
+      const block = j && j.promptFeedback && j.promptFeedback.blockReason;
+      throw geminiErr(block ? "gemini_blocked" : "gemini_empty", 502, true, block || "");
+    }
+    const parts = (cand.content && cand.content.parts) || [];
+    let rawText = "";
+    for (const p of parts) if (p && typeof p.text === "string") rawText += p.text;
+    if (!rawText.trim()) throw geminiErr("gemini_empty_text", 502, true, "");
+
+    let parsed;
+    try {
+      parsed = parseJsonLoose(rawText);
+    } catch (_) {
+      throw geminiErr("gemini_bad_json", 502, true, "");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw geminiErr("gemini_schema_mismatch", 502, true, "");
+    }
+    const missing = REQUIRED_RESULT_KEYS.filter((k) => !(k in parsed));
+    if (missing.length) {
+      throw geminiErr("gemini_schema_mismatch", 502, true, `missing: ${missing.join(",")}`);
+    }
+    return parsed;
+  } catch (e) {
+    if (e && e.isGeminiError) throw e;
+    const isAbort = e && (e.name === "AbortError" || /abort/i.test(String(e.message || e)));
+    if (isAbort) throw geminiErr("gemini_timeout", 504, true, "");
+    throw geminiErr("gemini_network", 502, true, "");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callGeminiWithFallback(env, mode, requestBody) {
+  const models = buildModelChain(env, mode);
+  const deadline = Date.now() + GEMINI_BUDGET_MS;
+  let lastErr = null;
+
+  for (const model of models) {
+    if (Date.now() >= deadline - 700) break;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1200) break;
+      const timeoutMs = Math.min(GEMINI_TIMEOUT_MS, Math.max(3000, remaining - 250));
+      try {
+        const parsed = await callGeminiModel(model, requestBody, env.GEMINI_API_KEY, timeoutMs);
+        return { parsed, model };
+      } catch (err) {
+        lastErr = err;
+        const st = err && err.status ? err.status : 0;
+        if (st === 401 || st === 403) throw geminiErr("gemini_auth", 502, false, err.detail || "");
+        if (st === 404 || st === 400) break; // 이 키에서 이 모델/요청은 사용 불가 → 다음 모델로
+        if (attempt === 0) await sleep(350);
+      }
+    }
+  }
+  throw lastErr || geminiErr("gemini_all_failed", 502, false, "");
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = getCorsHeaders(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+    const url = new URL(request.url);
+    const standardChain = buildModelChain(env, "standard");
+    const deepChain = buildModelChain(env, "deep");
+
+    if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/")) {
+      return jsonResp({
+        ok: true,
+        service: "PET-SENSE AI Proxy",
+        rulesCount: MASTER_RULES.length,
+        hasGeminiKey: Boolean(env.GEMINI_API_KEY),
+        hasKvRateLimit: Boolean(env.RATE_LIMIT_KV),
+        models: { standard: standardChain[0], deep: deepChain[0], standardChain, deepChain }
+      }, 200, cors);
+    }
+
+    if (request.method !== "POST" || url.pathname !== "/api/analyze") {
+      return jsonResp({ error: "Not Found (POST /api/analyze 또는 GET /api/health 사용)" }, 404, cors);
+    }
+
+    if (!env.GEMINI_API_KEY) {
+      return jsonResp({ error: "Cloudflare Worker 환경변수에 GEMINI_API_KEY가 등록되지 않았습니다." }, 500, cors);
+    }
+
+    try {
+      const len = Number(request.headers.get("Content-Length") || 0);
+      if (len > 2200000) return jsonResp({ error: "요청 크기 초과 (최대 2.2MB)" }, 413, cors);
+
+      const rate = await checkRateLimit(request, env);
+      if (!rate.allowed) return jsonResp({ error: "오늘 무료 분석 한도를 모두 사용했습니다." }, 429, cors);
+
+      const body = await request.json();
+      const {
+        petType = "dog",
+        mode = "standard",
+        contextTag = "general",
+        sourceType = "live_5sec",
+        dialectContext = "",
+        audioMetrics = {},
+        frames = [],
+        audio = null
+      } = body;
+
+      if (!Array.isArray(frames) || frames.length === 0 || frames.length > 6) {
+        return jsonResp({ error: "frames는 1~6장이어야 합니다." }, 400, cors);
+      }
+
+      const hasAudio = Boolean(audio && audio.data && audio.mimeType);
+
+      const userParts = [{
+        text: [
+          `대상: ${petType === "cat" ? "고양이" : "강아지"} | 모드: ${mode === "deep" ? "정밀·통증 우선" : "일반 분석"}`,
+          `입력 방식: ${sourceType} (프레임 ${frames.length}장, 오디오 ${hasAudio ? "포함" : "없음-시각 중심 판독"})`,
+          `상황 태그: ${contextTag}`,
+          hasAudio
+            ? `브라우저 오디오 실측: 중앙 피치 ${audioMetrics.medianPitchHz || 0}Hz, 최대음압 ${audioMetrics.maxDb || -60}dB, 5초 발성 ${audioMetrics.burstCount || 0}회, 평균길이 ${audioMetrics.avgBurstSec || 0}초`
+            : `오디오가 없으므로 vocal 지표에는 "오디오 미포함(시각 기반 추정)"이라고 명시하라.`,
+          `첨부 데이터를 종합해 한국어 JSON으로 응답하라.`
+        ].join("\n")
+      }];
+
+      for (const dataUrl of frames) {
+        const m = String(dataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (m) userParts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+      }
+
+      if (hasAudio) {
+        const cleanMime = String(audio.mimeType).split(";")[0];
+        userParts.push({ inlineData: { mimeType: cleanMime, data: audio.data } });
+      }
+
+      const requestBody = {
+        systemInstruction: { parts: [{ text: buildSystemPrompt(petType, dialectContext) }] },
+        contents: [{ role: "user", parts: userParts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseSchema: RESPONSE_SCHEMA
+        }
+      };
+
+      let outcome;
+      try {
+        outcome = await callGeminiWithFallback(env, mode, requestBody);
+      } catch (err) {
+        const st = err && err.status ? err.status : 502;
+        if (err && err.message === "gemini_auth") {
+          return jsonResp({ error: "Gemini API 키 인증에 실패했습니다. GEMINI_API_KEY를 확인해 주세요." }, 502, cors);
+        }
+        if (st === 429) {
+          return jsonResp({ error: "Gemini API 호출 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.", detail: (err.detail || "").slice(0, 350) }, 429, cors);
+        }
+        if (st === 504) {
+          return jsonResp({ error: "Gemini API 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요." }, 504, cors);
+        }
+        return jsonResp({ error: `Gemini API 오류 (${st})`, detail: String((err && err.detail) || "모든 모델 호출 실패").slice(0, 350) }, 502, cors);
+      }
+
+      return jsonResp({
+        ...outcome.parsed,
+        _meta: { model: outcome.model, remainingToday: rate.remaining }
+      }, 200, cors);
+    } catch (err) {
+      return jsonResp({ error: "Worker 내부 오류", detail: String(err.message || err) }, 500, cors);
+    }
+  }
+};

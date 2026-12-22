@@ -1,0 +1,1962 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PET-SENSE" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="description" content="5초 멀티모달 영상·오디오 관찰과 개체 전용 사투리 학습으로 강아지·고양이의 행동 신호를 해석하는 웹앱" />
+  <meta property="og:title" content="PET-SENSE | 반려동물 멀티모달 행동·사투리 코치" />
+  <meta property="og:description" content="귀·눈·꼬리·자세·발성 5대 지표와 개체 맞춤 사투리로 반려동물의 진짜 신호를 읽어보세요." />
+  <meta property="og:type" content="website" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>PET-SENSE | 반려동물 멀티모달 행동·사투리 코치</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #1b2230;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f6fa;
+      --muted: #8f9db3;
+      --gold: #d6b25e;
+      --gold-soft: rgba(214, 178, 94, 0.14);
+      --teal: #38bdf8;
+      --teal-soft: rgba(56, 189, 248, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --danger: #f43f5e;
+      --danger-soft: rgba(244, 63, 94, 0.16);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.5;
+    }
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: 12px 14px calc(84px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 2px 4px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+    }
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+      display: inline-block;
+    }
+    .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .hdr-btns { display: flex; gap: 6px; }
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .banner {
+      display: none;
+      background: var(--danger-soft);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #ffe4e6;
+    }
+    .banner.show { display: block; }
+
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .seg-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--gold-soft);
+      border-color: var(--gold);
+      color: var(--text);
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: #e0f2fe;
+      font-weight: 600;
+    }
+
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      background: #06080c;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    video#preview {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .guide-frame {
+      position: absolute;
+      inset: 12% 10%;
+      border: 1.5px dashed rgba(214, 178, 94, 0.45);
+      border-radius: 20px;
+      pointer-events: none;
+    }
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+    .pill {
+      background: rgba(11, 14, 20, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .meter {
+      flex: 1;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--teal), var(--gold));
+      transition: width 0.08s linear;
+    }
+    .cam-flip-btn {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: rgba(11, 14, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .guide-caption {
+      position: absolute;
+      bottom: 14px;
+      left: 12px;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.8);
+      text-shadow: 0 1px 4px #000;
+      pointer-events: none;
+    }
+    .ring-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+    }
+    .ring-overlay.show { display: flex; }
+    .ring-timer {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: rgba(11, 14, 20, 0.78);
+      border: 3px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+    .ring-timer small { font-size: 9px; color: var(--muted); letter-spacing: 0.08em; }
+
+    .action-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .cta-btn {
+      background: linear-gradient(135deg, #dfc073, #b58d34);
+      color: #0b0e14;
+      border: none;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cta-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .upload-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 0 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .status-line { font-size: 12px; color: var(--muted); text-align: center; min-height: 18px; }
+
+    .thumbs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .thumbs img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+
+    .report { display: none; flex-direction: column; gap: 12px; }
+    .report.show { display: flex; }
+    .alert-box {
+      display: none;
+      background: var(--danger-soft);
+      border: 1px solid rgba(244, 63, 94, 0.5);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 13px;
+      color: #ffe4e6;
+      font-weight: 600;
+    }
+    .alert-box.show { display: block; }
+    .res-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .res-title { margin: 0; font-size: 19px; font-weight: 800; }
+    .badge {
+      background: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid rgba(214, 178, 94, 0.35);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .dialect-tag {
+      display: none;
+      margin-top: 8px;
+      background: var(--ok-soft);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    .dialect-tag.show { display: block; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+    .metric { background: var(--surface-2); border-radius: 10px; padding: 8px; text-align: center; }
+    .metric strong { display: block; font-size: 13px; color: var(--teal); }
+    .metric span { font-size: 10px; color: var(--muted); }
+    .ind-list { display: flex; flex-direction: column; gap: 7px; }
+    .ind { background: var(--surface-2); border-radius: 12px; padding: 9px 11px; border: 1px solid var(--border); }
+    .ind-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
+    .ind-score { color: var(--gold); font-size: 12px; }
+    .ind-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .guide-ul { margin: 0; padding-left: 18px; font-size: 13px; color: #dbe5f2; }
+    .guide-ul li { margin-bottom: 6px; }
+    .disclaimer { font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+
+    .share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .sub-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sub-btn.gold { border-color: rgba(214, 178, 94, 0.5); color: var(--gold); }
+
+    .fb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .fb-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .fb-btn.ok { background: var(--ok-soft); border-color: var(--ok); color: #a7f3d0; font-weight: 700; }
+    .memo-input {
+      width: 100%;
+      margin-top: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .fb-msg { font-size: 12px; color: #a7f3d0; margin-top: 6px; min-height: 16px; }
+
+    .clicker-pad {
+      width: 100%;
+      padding: 28px 16px;
+      border-radius: 18px;
+      background: radial-gradient(circle at top, #273247, #151b26);
+      border: 2px solid var(--gold);
+      color: var(--gold);
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      user-select: none;
+    }
+    .clicker-pad:active { transform: scale(0.98); background: var(--gold-soft); }
+    .blink-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 0 6px;
+    }
+    .eye-visual {
+      width: 110px;
+      height: 52px;
+      border-radius: 999px;
+      border: 2px solid var(--teal);
+      background: radial-gradient(circle, #38bdf8 22%, #0c1724 24%);
+      transition: transform 1.2s ease-in-out;
+    }
+    .eye-visual.closed { transform: scaleY(0.08); }
+    .body-guide-card {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .body-guide-card strong { display: block; color: var(--gold); margin-bottom: 3px; font-size: 13px; }
+
+    .hist-list { display: flex; flex-direction: column; gap: 8px; }
+    .hist-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 9px;
+      font-size: 12px;
+    }
+    .hist-item img { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+    .hist-meta { flex: 1; min-width: 0; }
+    .hist-meta strong { display: block; font-size: 13px; }
+    .hist-meta span { color: var(--muted); font-size: 11px; }
+    .pain-dot {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--danger-soft);
+      color: #fda4af;
+      margin-left: 4px;
+    }
+    pre.code-box {
+      background: #080b10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 11px;
+      color: #a5b4fc;
+      white-space: pre-wrap;
+      max-height: 150px;
+      overflow-y: auto;
+      margin: 0;
+    }
+
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: rgba(15, 19, 28, 0.94);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      z-index: 50;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 4px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .nav-btn.active { color: var(--gold); background: var(--gold-soft); }
+
+    dialog {
+      width: min(92vw, 440px);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.74); backdrop-filter: blur(4px); }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .btn-sm {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-sm.gold { background: var(--gold); color: #0b0e14; font-weight: 800; border: none; }
+
+    #vetPrintSheet { display: none; }
+    @media print {
+      body { background: #fff !important; color: #111 !important; }
+      .app, nav.bottom-nav, dialog { display: none !important; }
+      #vetPrintSheet {
+        display: block !important;
+        padding: 20px;
+        font-family: "Pretendard", sans-serif;
+        color: #111;
+      }
+      #vetPrintSheet h1 { font-size: 20px; margin: 0 0 6px; border-bottom: 2px solid #111; padding-bottom: 8px; }
+      #vetPrintSheet table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+      #vetPrintSheet th, #vetPrintSheet td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
+      #vetPrintSheet th { background: #f3f4f6; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1>PET-SENSE</h1>
+        <div class="brand-sub">
+          <span class="dot" id="connDot"></span>
+          <span id="connLabel">로컬 데모 모드 (⚙에서 Worker 연결)</span>
+        </div>
+      </div>
+      <div class="hdr-btns">
+        <button class="icon-btn" id="openPetBtn">개체 프로필</button>
+        <button class="icon-btn" id="openSettingsBtn">⚙ 설정</button>
+      </div>
+    </header>
+
+    <div class="banner" id="inappBanner">
+      인앱 브라우저(카카오톡·인스타 등)에서는 카메라·마이크 권한이 차단될 수 있습니다. 우측 상단 메뉴에서 <strong>Safari / Chrome으로 열기</strong>를 눌러 주세요.
+    </div>
+
+    <!-- TAB 1: 관찰 분석 -->
+    <section class="tab-panel active" id="tab-analyze">
+      <div class="card">
+        <div class="label-row">
+          <span>대상 · 분석 모드</span>
+          <span id="petNameBadge" style="color:var(--gold); font-weight:700;"></span>
+        </div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <button class="seg-btn active" data-species="dog">강아지</button>
+          <button class="seg-btn" data-species="cat">고양이</button>
+        </div>
+        <div class="grid-2" style="margin-bottom:12px;">
+          <button class="seg-btn active" data-mode="standard">일반 5초 분석</button>
+          <button class="seg-btn" data-mode="deep">정밀·통증 우선 점검</button>
+        </div>
+        <div class="label-row"><span>현재 상황 태그 (정확도 향상)</span></div>
+        <div class="chips" id="contextChips">
+          <button class="chip active" data-ctx="general">일상 관찰</button>
+          <button class="chip" data-ctx="food_time">밥·간식 시간</button>
+          <button class="chip" data-ctx="sudden_vocal">갑자기 욺·짖음</button>
+          <button class="chip" data-ctx="touch_handling">만짐·빗질 중</button>
+          <button class="chip" data-ctx="stranger_noise">택배·낯선 소리</button>
+          <button class="chip" data-ctx="lethargic_pain">기운 없음·아파 보임</button>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <video id="preview" autoplay playsinline muted></video>
+        <div class="guide-frame"></div>
+        <div class="hud-top">
+          <span class="pill" id="pitchHud">Pitch: -- Hz</span>
+          <div class="meter"><div class="meter-fill" id="dbFill"></div></div>
+          <span class="pill" id="burstHud">발성 0회</span>
+        </div>
+        <div class="ring-overlay" id="ringOverlay">
+          <div class="ring-timer">
+            <span id="countdownNum">5.0</span>
+            <small>CAPTURING</small>
+          </div>
+        </div>
+        <span class="guide-caption">얼굴·귀·꼬리가 프레임 안에 들어오게 맞춰주세요</span>
+        <button class="cam-flip-btn" id="flipCamBtn">후면 카메라</button>
+      </div>
+
+      <div class="action-row">
+        <button class="cta-btn" id="captureBtn">5초 실시간 관찰 시작</button>
+        <button class="upload-btn" id="uploadTriggerBtn">영상·사진 불러오기</button>
+        <input type="file" id="mediaUploadInput" accept="video/*,image/*" style="display:none;" />
+      </div>
+      <div class="status-line" id="statusLine">대기 중 · 실시간 5초 촬영 또는 저장된 영상·사진으로 즉시 테스트할 수 있습니다.</div>
+
+      <div class="card" id="stripCard" style="display:none;">
+        <div class="label-row">
+          <span>추출된 핵심 프레임</span>
+          <span id="payloadInfo"></span>
+        </div>
+        <div class="thumbs" id="thumbStrip"></div>
+      </div>
+
+      <div class="report" id="reportArea">
+        <div class="alert-box" id="painAlertBox"></div>
+
+        <div class="card">
+          <div class="res-head">
+            <div>
+              <div class="label-row" style="margin-bottom:2px;">관찰 기반 추정 상태</div>
+              <h2 class="res-title" id="resState">-</h2>
+            </div>
+            <span class="badge" id="resConf">확신도 0%</span>
+          </div>
+          <div class="dialect-tag" id="dialectTag"></div>
+          <div class="metrics">
+            <div class="metric"><strong id="mPitch">0 Hz</strong><span>중앙 피치</span></div>
+            <div class="metric"><strong id="mBurst">0 회</strong><span>발성 횟수</span></div>
+            <div class="metric"><strong id="mDur">0.0 초</strong><span>평균 길이</span></div>
+          </div>
+          <div class="share-row">
+            <button class="sub-btn gold" id="shareCardBtn">9:16 결과 카드 저장·공유</button>
+            <button class="sub-btn" id="goVetReportBtn">7일 수의사 리포트 보기</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label-row"><span>5대 행동 지표 판독 근거</span><span id="resPatternId"></span></div>
+          <div class="ind-list" id="indList"></div>
+        </div>
+
+        <div class="card">
+          <div class="label-row"><span>보호자 즉각 대응 가이드</span></div>
+          <ul class="guide-ul" id="guideUl"></ul>
+          <div class="disclaimer" id="resDisclaimer"></div>
+        </div>
+
+        <div class="card">
+          <div class="label-row"><span>우리 애 전용 사투리 학습 (원탭 피드백)</span></div>
+          <div style="font-size:12px; color:var(--muted);">실제 의도를 1탭으로 기록해 두면 동일 조건 2회 누적 시 다음 분석에 자동 반영됩니다.</div>
+          <input class="memo-input" id="fbMemoInput" maxlength="20" placeholder="(선택) 짧은 메모 예: 화장실 모래 치워달라는 뜻이었음" />
+          <div class="fb-chips" id="fbChips">
+            <button class="fb-btn ok" data-fb="confirmed" data-intent="AI_MATCH">✓ 딱 맞아요</button>
+            <button class="fb-btn" data-fb="corrected" data-intent="밥·간식 요구">밥·간식 요구</button>
+            <button class="fb-btn" data-fb="corrected" data-intent="산책·놀이 요구">산책·놀이 요구</button>
+            <button class="fb-btn" data-fb="corrected" data-intent="화장실·환경 불만">화장실·환경 불만</button>
+            <button class="fb-btn" data-fb="corrected" data-intent="접촉 거부·불편">접촉 거부·불편</button>
+            <button class="fb-btn" data-fb="corrected" data-intent="관심·애정 표현">관심·애정 표현</button>
+          </div>
+          <div class="fb-msg" id="fbMsg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 양방향 소통 도구 -->
+    <section class="tab-panel" id="tab-tools">
+      <div class="card">
+        <div class="label-row"><span>조건화 신호음 (Web Audio 무지연 합성)</span><span>강아지·고양이 공용</span></div>
+        <button class="clicker-pad" id="clickerBtn">CLICK · 긍정 보상 클리커</button>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="sub-btn" id="recallChimeBtn">🔔 호출 멜로디 (이리와)</button>
+          <button class="sub-btn" id="calmToneBtn">🎵 안정 저주파 톤 (3초)</button>
+        </div>
+        <div style="font-size:11px; color:var(--muted); margin-top:8px;">
+          억지 동물 소리 대신 일관된 신호음 직후 간식을 주면 3~5일 만에 높은 반응률의 양방향 신호로 자리 잡습니다.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label-row"><span>고양이 느린 눈 깜빡임(눈키스) 교감 타이머</span></div>
+        <div class="blink-stage">
+          <div class="eye-visual" id="eyeVisual"></div>
+          <div style="font-size:13px; font-weight:700;" id="blinkGuideText">시작을 누르면 4초 리듬에 맞춰 안내합니다</div>
+          <button class="btn-sm gold" id="blinkToggleBtn">눈키스 리듬 시작</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label-row"><span>상황별 보호자 바디랭귀지 즉각 처방</span></div>
+        <div class="body-guide-card">
+          <strong>긴장·경계 상태일 때 (강아지·고양이)</strong>
+          정면으로 몸을 숙여 다가가지 말고 옆모습을 보이며 시선을 45도 옆으로 피하세요. 팔짱을 풀고 천천히 숨을 내쉬면 긴장이 빠르게 내려갑니다.
+        </div>
+        <div class="body-guide-card">
+          <strong>강아지가 짖거나 흥분 과열일 때</strong>
+          소리치거나 손으로 밀면 경쟁·놀이로 오해합니다. 장난감을 숨기고 등을 돌려 30초간 완전 무반응을 유지한 뒤 네 발이 바닥에 닿으면 보상하세요.
+        </div>
+        <div class="body-guide-card" style="margin-bottom:0;">
+          <strong>고양이 쓰다듬기 3초 법칙</strong>
+          손등을 코앞 10cm에 대고 먼저 비벼올 때만 턱·뺨을 3초 만지고 멈추세요. 다시 머리를 밀어 올 때만 이어가는 것이 과자극 물기를 막는 가장 확실한 방법입니다.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 기록·수의사 리포트 -->
+    <section class="tab-panel" id="tab-records">
+      <div class="card">
+        <div class="label-row">
+          <span>수의사 전달용 7일 행동·통증 리포트</span>
+          <span id="vetSummaryCount">최근 7일 0건</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+          최근 7일간의 관찰 기록, 통증·불편 경고 횟수, 발생 시간대 통계를 진료 참고용 1페이지 문서(PDF 인쇄)로 정리합니다.
+        </div>
+        <div class="grid-2">
+          <button class="sub-btn gold" id="printVetBtn">📄 7일 리포트 PDF·인쇄</button>
+          <button class="sub-btn" id="copyVetTextBtn">📋 진료 메모 텍스트 복사</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label-row">
+          <span>현재 주입 중인 개체 사투리 (200토큰 요약)</span>
+          <span id="patternCountBadge">확정 0개</span>
+        </div>
+        <pre class="code-box" id="liveDialectPreview">아직 확정된 사투리 패턴이 없습니다.</pre>
+      </div>
+
+      <div class="card">
+        <div class="label-row">
+          <span>최근 관찰 타임라인</span>
+          <button class="btn-sm" id="clearLogsBtn" style="padding:4px 8px; font-size:11px;">현재 종 기록 초기화</button>
+        </div>
+        <div class="hist-list" id="historyList">
+          <div style="font-size:12px; color:var(--muted);">아직 기록이 없습니다.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="analyze">📷 관찰 분석</button>
+    <button class="nav-btn" data-tab="tools">🔔 소통 도구</button>
+    <button class="nav-btn" data-tab="records">📋 기록·리포트</button>
+  </nav>
+
+  <div id="vetPrintSheet"></div>
+
+  <dialog id="petModal">
+    <h3 style="margin:0 0 12px; font-size:16px;">개체 프로필 & 오판 방지 신체 특성</h3>
+    <div class="field">
+      <label>이름</label>
+      <input id="petNameInput" placeholder="예: 보리" />
+    </div>
+    <div class="field">
+      <label>품종 / 나이</label>
+      <input id="petBreedInput" placeholder="예: 스코티시폴드 5살 / 말티즈 9살" />
+    </div>
+    <div class="field">
+      <label>신체·발성 특이사항 (쉼표 구분 — AI 오판 방지용)</label>
+      <textarea id="petFlagsInput" rows="3" placeholder="예: 선천적으로 귀가 접혀 있음, 단미견이라 꼬리 짧음, 원래 저음 발성"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-sm" id="closePetBtn">닫기</button>
+      <button class="btn-sm gold" id="savePetBtn">저장</button>
+    </div>
+  </dialog>
+
+  <dialog id="settingsModal">
+    <h3 style="margin:0 0 12px; font-size:16px;">API 연동 · 연결 테스트 · 백업</h3>
+    <div class="field">
+      <label>Cloudflare Worker 주소 (끝에 /api/analyze 포함 또는 기본 도메인)</label>
+      <input id="workerUrlInput" placeholder="https://pet-sense-api.내계정.workers.dev" />
+    </div>
+    <div class="field">
+      <button class="btn-sm" id="testConnBtn" style="width:100%;">⚡ Worker 연결 및 API 키 상태 테스트</button>
+      <div id="connTestMsg" style="font-size:12px; color:var(--teal); margin-top:6px; min-height:16px;"></div>
+    </div>
+    <div class="field">
+      <label>사투리 사전 JSON 백업·복원 (iOS Safari 7일 삭제 대비)</label>
+      <div class="grid-2">
+        <button class="btn-sm" id="exportBtn">백업 파일 저장</button>
+        <button class="btn-sm" id="importBtn">백업 파일 복원</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none;" />
+      </div>
+    </div>
+    <div style="font-size:11px; color:var(--muted); margin-bottom:10px;">
+      팁: Safari 공유 버튼 → <strong>홈 화면에 추가</strong>로 설치하면 사투리 사전 데이터가 7일 자동 삭제에서 보호됩니다.
+    </div>
+    <div class="modal-foot">
+      <button class="btn-sm" id="closeSettingsBtn">닫기</button>
+      <button class="btn-sm gold" id="saveSettingsBtn">저장</button>
+    </div>
+  </dialog>
+
+  <script>
+    /********************************************************************
+     * [배포 설정] Cloudflare Worker 배포 후 아래 주소만 채워 Push하면
+     * 방문자 누구나 별도 설정 없이 바로 실전 AI 분석을 사용할 수 있습니다.
+     ********************************************************************/
+    const DEFAULT_WORKER_URL = "https://pet-sense-api.aom100.workers.dev"; // Worker 미배포·연결 실패 시 로컬 데모 모드로 안전 폴백됩니다.
+
+    const $ = (id) => document.getElementById(id);
+    const TIME_LABELS = { dawn: "새벽", morning: "오전", afternoon: "오후", night: "밤" };
+    const CTX_LABELS = {
+      general: "일상 관찰",
+      food_time: "밥·간식 시간",
+      sudden_vocal: "갑자기 욺·짖음",
+      touch_handling: "만짐·빗질 중",
+      stranger_noise: "택배·낯선 소리",
+      lethargic_pain: "기운 없음·아파 보임"
+    };
+
+    function escHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function normalizeWorkerUrl(raw) {
+      const u = String(raw || "").trim().replace(/\/+$/, "");
+      if (!u) return "";
+      return u.endsWith("/api/analyze") ? u : `${u}/api/analyze`;
+    }
+
+    function getInitialWorkerUrl() {
+      const params = new URLSearchParams(location.search);
+      const fromQuery = params.get("api");
+      if (fromQuery) return normalizeWorkerUrl(fromQuery);
+      return normalizeWorkerUrl(localStorage.getItem("ps_worker_url") || DEFAULT_WORKER_URL);
+    }
+
+    const state = {
+      species: localStorage.getItem("ps_species") || "dog",
+      mode: "standard",
+      contextTag: "general",
+      facingMode: "environment",
+      workerUrl: getInitialWorkerUrl(),
+      clientId: localStorage.getItem("ps_client_id") || (() => {
+        const id = "cli_" + Math.random().toString(36).slice(2, 12);
+        localStorage.setItem("ps_client_id", id);
+        return id;
+      })(),
+      busy: false,
+      lastResult: null,
+      lastMetrics: null,
+      lastThumb: null
+    };
+
+    /********************************************************************
+     * 1. IndexedDB 3단 사투리 사전
+     ********************************************************************/
+    const DB_NAME = "PetSenseProDB_v1";
+    let db = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains("pets")) d.createObjectStore("pets", { keyPath: "petId" });
+          if (!d.objectStoreNames.contains("logs")) {
+            const ls = d.createObjectStore("logs", { keyPath: "logId" });
+            ls.createIndex("by_pet_time", ["petId", "timestamp"]);
+          }
+          if (!d.objectStoreNames.contains("pattern_stats")) {
+            const ps = d.createObjectStore("pattern_stats", { keyPath: "patternKey" });
+            ps.createIndex("by_pet", "petId");
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    const reqP = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+    const activePetId = () => (state.species === "cat" ? "pet_cat_main" : "pet_dog_main");
+
+    function getTimeBucket(d = new Date()) {
+      const h = d.getHours();
+      if (h < 6) return "dawn";
+      if (h < 12) return "morning";
+      if (h < 19) return "afternoon";
+      return "night";
+    }
+
+    async function getPetProfile(petId) {
+      const tx = db.transaction("pets", "readonly");
+      return (await reqP(tx.objectStore("pets").get(petId))) || {
+        petId,
+        name: state.species === "cat" ? "우리 고양이" : "우리 강아지",
+        species: state.species,
+        breed: "",
+        baselineFlags: []
+      };
+    }
+
+    async function savePetProfile(profile) {
+      const tx = db.transaction("pets", "readwrite");
+      tx.objectStore("pets").put(profile);
+      return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    }
+
+    async function buildCompactDialect(petId, currentCtx) {
+      const now = Date.now();
+      const bucket = getTimeBucket(new Date(now));
+      const tx = db.transaction(["pets", "pattern_stats", "logs"], "readonly");
+      const pet = await reqP(tx.objectStore("pets").get(petId));
+      const stats = await reqP(tx.objectStore("pattern_stats").index("by_pet").getAll(petId));
+      const logs = await reqP(
+        tx.objectStore("logs").index("by_pet_time").getAll(IDBKeyRange.bound([petId, now - 7 * 86400000], [petId, now]))
+      );
+
+      const rules = stats
+        .map((s) => {
+          const sorted = Object.entries(s.intentCounts).sort((a, b) => b[1] - a[1]);
+          if (!sorted.length || s.totalCount < 2) return null;
+          const [intent, score] = sorted[0];
+          const ratio = score / s.totalCount;
+          if (ratio < 0.6) return null;
+          const days = (now - s.lastSeenAt) / 86400000;
+          const decay = days <= 30 ? 1.0 : days <= 90 ? 0.7 : 0.4;
+          const rank = s.totalCount * ratio * decay * (s.contextTag === currentCtx ? 2 : 1) * (s.timeBucket === bucket ? 1.5 : 1);
+          return {
+            rank,
+            line: `- [${TIME_LABELS[s.timeBucket]}/${CTX_LABELS[s.contextTag] || s.contextTag}] ${s.signalSummary} -> "${intent}" (${Math.round(ratio * 100)}%, n=${Math.round(s.totalCount)})`
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, 3);
+
+      const corrections = logs
+        .filter((l) => l.feedbackType === "corrected")
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .slice(0, 2)
+        .map((l) => `- 직전 교정: "${l.aiPredicted}" -> 실제 "${l.actualIntent}"${l.userNote ? ` (${l.userNote})` : ""}`);
+
+      const parts = [];
+      if (pet?.baselineFlags?.length) parts.push(`[개체 특성] ${pet.breed || pet.species}: ${pet.baselineFlags.join("; ")}`);
+      if (rules.length) parts.push(`[반복 확인된 사투리]\n${rules.map((r) => r.line).join("\n")}`);
+      if (corrections.length) parts.push(`[최근 교정 이력]\n${corrections.join("\n")}`);
+      return parts.join("\n").slice(0, 450);
+    }
+
+    async function saveFeedbackRecord({ petId, result, contextTag, feedbackType, actualIntent, userNote, thumb }) {
+      const now = Date.now();
+      const timeBucket = getTimeBucket(new Date(now));
+      const vocalCode = result.vocalCode || "unknown";
+      const patternKey = `${petId}|${contextTag}|${vocalCode}|${timeBucket}`;
+
+      const tx = db.transaction(["logs", "pattern_stats"], "readwrite");
+      const logStore = tx.objectStore("logs");
+      const statStore = tx.objectStore("pattern_stats");
+
+      logStore.put({
+        logId: `log_${now}`,
+        petId,
+        timestamp: now,
+        timeBucket,
+        contextTag,
+        vocalCode,
+        painAlertLevel: result.painAlertLevel || "none",
+        aiPredicted: result.primaryState,
+        feedbackType,
+        actualIntent,
+        userNote: (userNote || "").slice(0, 20),
+        thumbnailDataUrl: thumb || null
+      });
+
+      const existing = (await reqP(statStore.get(patternKey))) || {
+        patternKey,
+        petId,
+        contextTag,
+        timeBucket,
+        signalSummary: `${result.indicators?.vocal?.score || vocalCode}/${result.indicators?.posture?.score || ""}`,
+        intentCounts: {},
+        totalCount: 0,
+        lastSeenAt: now
+      };
+      const weight = feedbackType === "corrected" ? 1.5 : 1.0;
+      existing.intentCounts[actualIntent] = (existing.intentCounts[actualIntent] || 0) + weight;
+      existing.totalCount += weight;
+      existing.lastSeenAt = now;
+      statStore.put(existing);
+
+      const allLogs = await reqP(logStore.index("by_pet_time").getAll(IDBKeyRange.bound([petId, 0], [petId, now + 1])));
+      if (allLogs.length > 30) {
+        allLogs.sort((a, b) => b.timestamp - a.timestamp).slice(30).forEach((old) => {
+          if (old.thumbnailDataUrl) { old.thumbnailDataUrl = null; logStore.put(old); }
+        });
+      }
+      return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    }
+
+    /********************************************************************
+     * 2. Web Audio API 피치 추출 & 양방향 신호음 합성기
+     ********************************************************************/
+    function autoCorrelatePitch(buf, sr) {
+      let rms = 0;
+      for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / buf.length);
+      if (rms < 0.018) return { pitch: -1, rms };
+
+      const minLag = Math.floor(sr / 3000);
+      const maxLag = Math.min(Math.floor(sr / 70), Math.floor(buf.length / 2));
+      let bestLag = -1, bestCorr = 0;
+
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let corr = 0, n1 = 0, n2 = 0;
+        for (let i = 0; i < buf.length - lag; i += 2) {
+          corr += buf[i] * buf[i + lag];
+          n1 += buf[i] * buf[i];
+          n2 += buf[i + lag] * buf[i + lag];
+        }
+        const denom = Math.sqrt(n1 * n2);
+        const val = denom > 0 ? corr / denom : 0;
+        if (val > bestCorr) { bestCorr = val; bestLag = lag; }
+      }
+      if (bestCorr < 0.55 || bestLag === -1) return { pitch: -1, rms };
+      return { pitch: Math.round(sr / bestLag), rms };
+    }
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const s = [...arr].sort((a, b) => a - b);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+    }
+
+    let toolAudioCtx = null;
+    function getToolAudioCtx() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!toolAudioCtx) toolAudioCtx = new Ctx();
+      if (toolAudioCtx.state === "suspended") toolAudioCtx.resume();
+      return toolAudioCtx;
+    }
+
+    function playClickerSound() {
+      const ctx = getToolAudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.032].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(idx === 0 ? 3200 : 2400, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(900, now + offset + 0.018);
+        gain.gain.setValueAtTime(0.7, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.02);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.022);
+      });
+    }
+
+    function playRecallChime() {
+      const ctx = getToolAudioCtx();
+      const now = ctx.currentTime;
+      [880, 1174.66, 1318.5].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.35, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.25);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.26);
+      });
+    }
+
+    function playCalmTone() {
+      const ctx = getToolAudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(174, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.4);
+      gain.gain.linearRampToValueAtTime(0.001, now + 3.0);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 3.05);
+    }
+
+    /********************************************************************
+     * 3. 5초 실시간 분리 캡처 + 갤러리 영상/사진 추출 엔진
+     ********************************************************************/
+    function drawToResizedFrame(sourceEl, srcW, srcH) {
+      const scale = Math.min(512 / Math.max(srcW || 640, srcH || 480), 1);
+      const cw = Math.max(64, Math.round((srcW || 640) * scale));
+      const ch = Math.max(64, Math.round((srcH || 480) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(sourceEl, 0, 0, cw, ch);
+
+      const d = ctx.getImageData(0, 0, cw, ch).data;
+      let lum = 0;
+      for (let i = 0; i < d.length; i += 16) lum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      return { dataUrl: canvas.toDataURL("image/jpeg", 0.72), avgLum: lum / (d.length / 16) };
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onloadend = () => res(String(r.result).split(",")[1] || "");
+        r.onerror = rej;
+        r.readAsDataURL(blob);
+      });
+    }
+
+    async function runLive5SecCapture() {
+      if (state.busy) return;
+      state.busy = true;
+      toggleActionLock(true);
+      $("reportArea").classList.remove("show");
+      $("fbMsg").textContent = "";
+      $("statusLine").textContent = "카메라·마이크 권한을 요청 중입니다...";
+
+      let stream = null, audioCtx = null, sampleTimer = null, cdTimer = null;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("HTTPS 환경 또는 Safari/Chrome 브라우저에서 실행해 주세요.");
+        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: state.facingMode }, width: { ideal: 720 } },
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true }
+        });
+
+        const videoEl = $("preview");
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        const audioOnly = new MediaStream(stream.getAudioTracks());
+        const mimes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+        const chosenMime = (window.MediaRecorder && mimes.find((m) => MediaRecorder.isTypeSupported(m))) || "";
+        const chunks = [];
+        let recorder;
+        try {
+          recorder = chosenMime
+            ? new MediaRecorder(audioOnly, { mimeType: chosenMime, audioBitsPerSecond: 64000 })
+            : new MediaRecorder(audioOnly);
+        } catch (_) {
+          recorder = new MediaRecorder(audioOnly);
+        }
+        recorder.ondataavailable = (e) => { if (e.data?.size > 0) chunks.push(e.data); };
+
+        const src = audioCtx.createMediaStreamSource(audioOnly);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        src.connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+
+        const pitches = [], burstDurs = [];
+        let maxDb = -60, inBurst = false, bStart = 0;
+
+        sampleTimer = setInterval(() => {
+          analyser.getFloatTimeDomainData(buf);
+          const { pitch, rms } = autoCorrelatePitch(buf, audioCtx.sampleRate);
+          const dbVal = rms > 0 ? Math.max(-60, Math.round(20 * Math.log10(rms))) : -60;
+          if (dbVal > maxDb) maxDb = dbVal;
+          $("dbFill").style.width = `${Math.min(100, Math.max(0, ((dbVal + 55) / 55) * 100))}%`;
+          if (pitch > 0) { pitches.push(pitch); $("pitchHud").textContent = `Pitch: ${pitch} Hz`; }
+
+          const nowMs = performance.now();
+          if (rms >= 0.022 && !inBurst) { inBurst = true; bStart = nowMs; }
+          else if (rms < 0.015 && inBurst) {
+            inBurst = false;
+            const d = (nowMs - bStart) / 1000;
+            if (d >= 0.08) { burstDurs.push(d); $("burstHud").textContent = `발성 ${burstDurs.length}회`; }
+          }
+        }, 90);
+
+        const frames = [], lums = [];
+        const t0 = performance.now();
+        $("ringOverlay").classList.add("show");
+        $("statusLine").textContent = "5초간 관찰 중... 얼굴·귀·꼬리가 잘 보이게 유지하세요.";
+        recorder.start();
+
+        [500, 1500, 2500, 3500, 4500].forEach((ms) => {
+          setTimeout(() => {
+            if (stream?.active) {
+              const snap = drawToResizedFrame(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+              frames.push(snap.dataUrl);
+              lums.push(snap.avgLum);
+            }
+          }, ms);
+        });
+
+        await new Promise((res) => {
+          cdTimer = setInterval(() => {
+            const left = Math.max(0, 5 - (performance.now() - t0) / 1000);
+            $("countdownNum").textContent = left.toFixed(1);
+            if (left <= 0) { clearInterval(cdTimer); res(); }
+          }, 80);
+        });
+
+        clearInterval(sampleTimer);
+        if (inBurst) {
+          const d = (performance.now() - bStart) / 1000;
+          if (d >= 0.08) burstDurs.push(d);
+        }
+
+        const audioBlob = await new Promise((res) => {
+          recorder.onstop = () => res(new Blob(chunks, { type: recorder.mimeType || chosenMime || "audio/mp4" }));
+          recorder.stop();
+        });
+
+        stream.getTracks().forEach((t) => t.stop());
+        videoEl.srcObject = null;
+        await audioCtx.close();
+        $("ringOverlay").classList.remove("show");
+
+        const meanLum = lums.reduce((a, b) => a + b, 0) / Math.max(lums.length, 1);
+        if (meanLum < 16) {
+          $("statusLine").textContent = "화면이 지나치게 어두워 분석을 중단했습니다. 조명을 켜고 다시 촬영해 주세요.";
+          return;
+        }
+
+        const audioMetrics = {
+          medianPitchHz: median(pitches),
+          maxDb,
+          burstCount: burstDurs.length,
+          avgBurstSec: burstDurs.length ? Number((burstDurs.reduce((a, b) => a + b, 0) / burstDurs.length).toFixed(2)) : 0
+        };
+        const audioBase64 = await blobToBase64(audioBlob);
+
+        await submitForAnalysis({
+          sourceType: "live_5sec",
+          frames,
+          audio: { mimeType: audioBlob.type || "audio/mp4", data: audioBase64 },
+          audioMetrics
+        });
+      } catch (err) {
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        if (audioCtx && audioCtx.state !== "closed") audioCtx.close().catch(() => {});
+        clearInterval(sampleTimer);
+        clearInterval(cdTimer);
+        $("ringOverlay").classList.remove("show");
+        $("statusLine").textContent = `오류: ${err.message || "카메라/마이크 접근 실패"}`;
+      } finally {
+        state.busy = false;
+        toggleActionLock(false);
+      }
+    }
+
+    async function handleGalleryUpload(file) {
+      if (!file || state.busy) return;
+      state.busy = true;
+      toggleActionLock(true);
+      $("reportArea").classList.remove("show");
+      $("fbMsg").textContent = "";
+
+      try {
+        if (file.type.startsWith("image/")) {
+          $("statusLine").textContent = "사진 리사이징 중...";
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+          const snap = drawToResizedFrame(img, img.naturalWidth, img.naturalHeight);
+          URL.revokeObjectURL(url);
+
+          await submitForAnalysis({
+            sourceType: "gallery_photo",
+            frames: [snap.dataUrl],
+            audio: null,
+            audioMetrics: { medianPitchHz: 0, maxDb: -60, burstCount: 0, avgBurstSec: 0 }
+          });
+        } else if (file.type.startsWith("video/")) {
+          $("statusLine").textContent = "저장된 영상에서 핵심 프레임 5장을 추출 중입니다...";
+          const url = URL.createObjectURL(file);
+          const v = document.createElement("video");
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = "auto";
+          v.src = url;
+          v.load();
+          await new Promise((res, rej) => {
+            const t = setTimeout(() => rej(new Error("영상 메타데이터 로드 시간 초과")), 8000);
+            v.onloadedmetadata = () => { clearTimeout(t); res(); };
+            v.onerror = () => { clearTimeout(t); rej(new Error("지원하지 않는 영상 형식")); };
+          });
+
+          const dur = Math.max(0.5, Math.min(v.duration || 5, 60));
+          const points = [0.1, 0.3, 0.5, 0.7, 0.9].map((r) => dur * r);
+          const frames = [];
+
+          for (const t of points) {
+            await new Promise((res) => {
+              const timer = setTimeout(res, 1800);
+              const onSeek = () => { clearTimeout(timer); v.removeEventListener("seeked", onSeek); res(); };
+              v.addEventListener("seeked", onSeek);
+              v.currentTime = t;
+            });
+            if (v.videoWidth > 0) {
+              frames.push(drawToResizedFrame(v, v.videoWidth, v.videoHeight).dataUrl);
+            }
+          }
+          URL.revokeObjectURL(url);
+          if (!frames.length) throw new Error("영상 프레임을 추출하지 못했습니다.");
+
+          await submitForAnalysis({
+            sourceType: "gallery_video",
+            frames,
+            audio: null,
+            audioMetrics: { medianPitchHz: 0, maxDb: -60, burstCount: 0, avgBurstSec: 0 }
+          });
+        } else {
+          throw new Error("영상 또는 이미지 파일만 지원합니다.");
+        }
+      } catch (err) {
+        $("statusLine").textContent = `파일 처리 오류: ${err.message}`;
+      } finally {
+        state.busy = false;
+        toggleActionLock(false);
+        $("mediaUploadInput").value = "";
+      }
+    }
+
+    async function submitForAnalysis({ sourceType, frames, audio, audioMetrics }) {
+      $("thumbStrip").innerHTML = frames.map((f) => `<img src="${f}" alt="frame" />`).join("");
+      $("stripCard").style.display = "block";
+      state.lastThumb = frames[Math.floor(frames.length / 2)] || frames[0];
+
+      const dialectContext = await buildCompactDialect(activePetId(), state.contextTag);
+      const payload = {
+        petType: state.species,
+        mode: state.mode,
+        contextTag: state.contextTag,
+        sourceType,
+        dialectContext,
+        audioMetrics,
+        frames,
+        audio
+      };
+      const kb = Math.round(JSON.stringify(payload).length / 1024);
+      $("payloadInfo").textContent = `${frames.length}장 · 약 ${kb}KB`;
+      $("statusLine").textContent = state.workerUrl
+        ? "40종 행동학 룰북 + 사투리 컨텍스트로 AI 정밀 분석 중..."
+        : "로컬 데모 모드: 시뮬레이션 리포트 생성 중...";
+
+      let result;
+      let usedDemo = false;
+      let failureNotice = "";
+      if (state.workerUrl) {
+        try {
+          const resp = await fetch(state.workerUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Client-Id": state.clientId },
+            body: JSON.stringify(payload)
+          });
+          let data = null;
+          try { data = await resp.json(); } catch (_) { data = null; }
+          if (!resp.ok) throw new Error((data && data.error) || `API 오류 (${resp.status})`);
+          if (!data || typeof data !== "object") throw new Error("AI 응답 형식이 올바르지 않습니다");
+          result = data;
+        } catch (err) {
+          // Worker 미배포·네트워크 오류·한도 초과·CORS 차단 등: 앱이 멈추지 않도록 로컬 데모 결과로 안전 폴백
+          usedDemo = true;
+          failureNotice = String(err?.message || "Worker 연결 실패").slice(0, 80);
+          workerHealth = { checked: true, ok: false, hasKey: false, detail: failureNotice };
+          paintConnStatus();
+          await new Promise((r) => setTimeout(r, 350));
+          result = buildLocalDemoResult(payload);
+          result.actionGuide = [
+            `AI Worker에 연결하지 못해 로컬 데모 결과로 표시합니다. (${failureNotice})`,
+            ...(result.actionGuide || [])
+          ];
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 850));
+        result = buildLocalDemoResult(payload);
+        usedDemo = true;
+      }
+
+      state.lastResult = result;
+      state.lastMetrics = audioMetrics;
+      renderReport(result, audioMetrics);
+      if (usedDemo) {
+        $("statusLine").textContent = failureNotice
+          ? `데모 분석 완료 · Worker 연결 실패(${failureNotice}) — ⚙ 설정에서 Worker 주소를 확인하세요.`
+          : "데모 분석 완료 · ⚙ 설정에 Cloudflare Worker 주소를 넣으면 실전 40종 AI 분석으로 전환됩니다.";
+      } else {
+        $("statusLine").textContent = `분석 완료 (${result._meta?.model || "AI"} · 오늘 남은 횟수 ${result._meta?.remainingToday ?? "-"}회)`;
+      }
+    }
+
+    function buildLocalDemoResult(p) {
+      const isCat = p.petType === "cat";
+      const pain = p.mode === "deep" || p.contextTag === "lethargic_pain";
+      const hasDialect = Boolean(p.dialectContext && p.dialectContext.includes("반복 확인된 사투리"));
+      return {
+        status: "analyzed",
+        primaryState: pain
+          ? (isCat ? "안면 긴장·불편 의심 (데모)" : "신체 불편·스트레스 의심 (데모)")
+          : (p.audioMetrics.medianPitchHz >= 500 ? "요구·관심 끌기 신호 (데모)" : "경계·환경 탐색 상태 (데모)"),
+        confidence: 79,
+        painAlertLevel: pain ? "high" : "low",
+        vocalCode: p.audioMetrics.burstCount > 0 ? (p.audioMetrics.medianPitchHz >= 500 ? "high_short" : "low_long") : "silent",
+        matchedPatternId: isCat ? (pain ? "cat_01" : "cat_03") : (pain ? "dog_10" : "dog_01"),
+        dialectApplied: hasDialect,
+        dialectReason: hasDialect ? "IndexedDB에 누적된 개체 사투리 패턴을 3순위 보정으로 반영했습니다." : "",
+        indicators: {
+          ears: { score: pain ? "옆으로 벌어짐" : "앞쪽 집중", note: `${p.frames.length}장의 프레임에서 귀 각도를 추적했습니다.` },
+          eyes: { score: pain ? "눈 가늘어짐" : "또렷함", note: "동공 크기와 눈 주변 근육 긴장도를 확인했습니다." },
+          tail: { score: "중립", note: "꼬리 높이와 끝부분 움직임 패턴을 관찰했습니다." },
+          posture: { score: pain ? "웅크림" : "대기 자세", note: "체중 중심과 어깨·등 긴장 상태를 평가했습니다." },
+          vocal: {
+            score: p.audio ? (p.audioMetrics.burstCount ? `${p.audioMetrics.medianPitchHz}Hz` : "무음") : "오디오 미포함",
+            note: p.audio ? `5초간 발성 ${p.audioMetrics.burstCount}회, 최대 ${p.audioMetrics.maxDb}dB 감지.` : "갤러리 영상/사진 모드로 시각 지표 중심 판독."
+          }
+        },
+        actionGuide: [
+          "현재 결과는 Worker 연결 전 전체 UI·사투리·공유카드 테스트용 데모 출력입니다.",
+          "하단 원탭 피드백을 2회 이상 눌러 사투리 승격, 9:16 결과 카드, 7일 수의사 리포트를 바로 테스트해 보세요."
+        ],
+        disclaimer: "본 결과는 AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다."
+      };
+    }
+
+    function toggleActionLock(lock) {
+      $("captureBtn").disabled = lock;
+      $("uploadTriggerBtn").disabled = lock;
+    }
+
+    /********************************************************************
+     * 4. 리포트 렌더링 + 9:16 SNS 결과 공유 카드 (Canvas)
+     ********************************************************************/
+    function renderReport(res, metrics) {
+      $("reportArea").classList.add("show");
+      $("resState").textContent = res.status === "unreadable" ? "판독 보류 (재촬영 권장)" : res.primaryState;
+      $("resConf").textContent = `확신도 ${res.confidence}%`;
+      $("resPatternId").textContent = res.matchedPatternId || "";
+      $("mPitch").textContent = `${metrics.medianPitchHz || 0} Hz`;
+      $("mBurst").textContent = `${metrics.burstCount || 0} 회`;
+      $("mDur").textContent = `${metrics.avgBurstSec || 0} 초`;
+
+      const alertBox = $("painAlertBox");
+      if (res.painAlertLevel === "high" || res.painAlertLevel === "medium") {
+        alertBox.textContent = res.painAlertLevel === "high"
+          ? "⚠ 높은 수준의 통증·불편 행동 징후가 관찰되었습니다. 7일 리포트를 지참해 수의사 상담을 권장합니다."
+          : "주의: 평소와 다른 긴장·불편 신호가 감지되었습니다. 식욕·배변 상태를 함께 체크해 주세요.";
+        alertBox.classList.add("show");
+      } else {
+        alertBox.classList.remove("show");
+      }
+
+      const dTag = $("dialectTag");
+      if (res.dialectApplied && res.dialectReason) {
+        dTag.textContent = `✓ 사투리 반영: ${res.dialectReason}`;
+        dTag.classList.add("show");
+      } else {
+        dTag.classList.remove("show");
+      }
+
+      const map = { ears: "귀", eyes: "눈", tail: "꼬리", posture: "자세", vocal: "발성" };
+      $("indList").innerHTML = Object.entries(map).map(([k, label]) => {
+        const it = res.indicators?.[k] || { score: "-", note: "-" };
+        return `<div class="ind">
+          <div class="ind-top"><span>${label}</span><span class="ind-score">${escHtml(it.score)}</span></div>
+          <div class="ind-note">${escHtml(it.note)}</div>
+        </div>`;
+      }).join("");
+
+      $("guideUl").innerHTML = (res.actionGuide || []).map((g) => `<li>${escHtml(g)}</li>`).join("");
+      $("resDisclaimer").textContent = res.disclaimer || "본 결과는 AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다.";
+      $("reportArea").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
+      const words = String(text || "").split(" ");
+      let line = "", lineCount = 0;
+      for (let i = 0; i < words.length; i++) {
+        const test = line ? `${line} ${words[i]}` : words[i];
+        if (ctx.measureText(test).width > maxW && line) {
+          ctx.fillText(line, x, y + lineCount * lineH);
+          line = words[i];
+          lineCount++;
+          if (lineCount >= maxLines - 1) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line && lineCount < maxLines) ctx.fillText(line, x, y + lineCount * lineH);
+    }
+
+    async function generateAndShare916Card() {
+      if (!state.lastResult) return;
+      const pet = await getPetProfile(activePetId());
+      const res = state.lastResult;
+
+      const W = 1080, H = 1920;
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext("2d");
+
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#0d1119");
+      bg.addColorStop(1, "#161d2b");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = "rgba(214, 178, 94, 0.55)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(48, 48, W - 96, H - 96);
+
+      ctx.fillStyle = "#d6b25e";
+      ctx.font = "bold 40px -apple-system, sans-serif";
+      ctx.fillText("PET-SENSE REPORT", 90, 130);
+      ctx.fillStyle = "#8f9db3";
+      ctx.font = "28px -apple-system, sans-serif";
+      ctx.fillText(`${pet.name}${pet.breed ? " · " + pet.breed : ""}  |  ${new Date().toLocaleDateString("ko-KR")}`, 90, 176);
+
+      if (state.lastThumb) {
+        const img = new Image();
+        await new Promise((r) => { img.onload = r; img.onerror = r; img.src = state.lastThumb; });
+        const boxX = 90, boxY = 220, boxW = W - 180, boxH = 620;
+        ctx.save();
+        drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
+        ctx.clip();
+        const scale = Math.max(boxW / img.width, boxH / img.height);
+        const dw = img.width * scale, dh = img.height * scale;
+        ctx.drawImage(img, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "#f3f6fa";
+      ctx.font = "bold 54px -apple-system, sans-serif";
+      wrapCanvasText(ctx, res.primaryState, 90, 930, W - 180, 66, 2);
+
+      ctx.fillStyle = "#d6b25e";
+      ctx.font = "bold 32px -apple-system, sans-serif";
+      ctx.fillText(`확신도 ${res.confidence}%  ·  피치 ${state.lastMetrics?.medianPitchHz || 0}Hz  ·  발성 ${state.lastMetrics?.burstCount || 0}회`, 90, 1060);
+
+      const keys = [["ears", "귀"], ["eyes", "눈"], ["tail", "꼬리"], ["posture", "자세"], ["vocal", "발성"]];
+      let curY = 1120;
+      keys.forEach(([k, label]) => {
+        const it = res.indicators?.[k] || { score: "-", note: "-" };
+        ctx.fillStyle = "rgba(255,255,255,0.06)";
+        drawRoundedRect(ctx, 90, curY, W - 180, 94, 18);
+        ctx.fill();
+        ctx.fillStyle = "#d6b25e";
+        ctx.font = "bold 28px -apple-system, sans-serif";
+        ctx.fillText(`${label} · ${it.score}`, 120, curY + 40);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "24px -apple-system, sans-serif";
+        ctx.fillText(String(it.note || "").slice(0, 44), 120, curY + 76);
+        curY += 108;
+      });
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 28px -apple-system, sans-serif";
+      ctx.fillText("보호자 대응 가이드", 90, 1695);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "26px -apple-system, sans-serif";
+      wrapCanvasText(ctx, res.actionGuide?.[0] || "", 90, 1738, W - 180, 36, 2);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "22px -apple-system, sans-serif";
+      ctx.fillText(res.disclaimer || "AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다.", 90, 1842);
+
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+      const file = new File([blob], `pet-sense-card-${Date.now()}.png`, { type: "image/png" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: "PET-SENSE 행동 분석 리포트" });
+          return;
+        } catch (_) {}
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name;
+      a.click();
+    }
+
+    /********************************************************************
+     * 5. 기록 갱신 + 7일 수의사 리포트
+     ********************************************************************/
+    let workerHealth = { checked: false, ok: false, hasKey: false, detail: null };
+    let workerProbeSeq = 0;
+
+    function paintConnStatus() {
+      const dot = $("connDot");
+      const label = $("connLabel");
+      if (!state.workerUrl) {
+        dot.classList.remove("live");
+        label.textContent = "로컬 데모 모드 (⚙에서 Worker 연결)";
+        return;
+      }
+      if (!workerHealth.checked) {
+        dot.classList.remove("live");
+        label.textContent = "Worker 연결 확인 중...";
+        return;
+      }
+      if (workerHealth.ok && workerHealth.hasKey) {
+        dot.classList.add("live");
+        const m = workerHealth.detail?.models?.standard;
+        label.textContent = m ? `Cloudflare AI 실전 연결됨 (${m})` : "Cloudflare AI 실전 연결됨";
+      } else if (workerHealth.ok) {
+        dot.classList.remove("live");
+        label.textContent = "Worker 연결됨 · GEMINI_API_KEY 미설정";
+      } else {
+        dot.classList.remove("live");
+        label.textContent = "Worker 미연결 · 로컬 데모 모드로 작동";
+      }
+    }
+
+    async function probeWorkerHealth() {
+      const seq = ++workerProbeSeq;
+      if (!state.workerUrl) {
+        workerHealth = { checked: true, ok: false, hasKey: false, detail: null };
+        paintConnStatus();
+        return;
+      }
+      const healthUrl = state.workerUrl.replace(/\/api\/analyze$/, "/api/health");
+      let next = { checked: true, ok: false, hasKey: false, detail: null };
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        try {
+          const r = await fetch(healthUrl, { signal: ctrl.signal, cache: "no-store" });
+          const d = await r.json().catch(() => null);
+          if (r.ok && d && d.ok) {
+            next = { checked: true, ok: true, hasKey: Boolean(d.hasGeminiKey), detail: d };
+          } else {
+            next.detail = `HTTP ${r.status}`;
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (e) {
+        next.detail = e?.name === "AbortError" ? "시간 초과" : "연결 실패";
+      }
+      if (seq === workerProbeSeq) {
+        workerHealth = next;
+        paintConnStatus();
+      }
+    }
+
+    async function refreshAllViews() {
+      const petId = activePetId();
+      const pet = await getPetProfile(petId);
+      $("petNameBadge").textContent = `${pet.name}${pet.breed ? " · " + pet.breed : ""}`;
+
+      paintConnStatus();
+      if (!workerHealth.checked) probeWorkerHealth();
+      const now = Date.now();
+      const tx = db.transaction(["logs", "pattern_stats"], "readonly");
+      const logs = await reqP(tx.objectStore("logs").index("by_pet_time").getAll(IDBKeyRange.bound([petId, 0], [petId, now + 1])));
+      const stats = await reqP(tx.objectStore("pattern_stats").index("by_pet").getAll(petId));
+      const confirmedCount = stats.filter((s) => s.totalCount >= 2).length;
+      const last7 = logs.filter((l) => l.timestamp >= now - 7 * 86400000);
+
+      $("vetSummaryCount").textContent = `최근 7일 ${last7.length}건`;
+      $("patternCountBadge").textContent = `확정 ${confirmedCount}개`;
+      $("liveDialectPreview").textContent = (await buildCompactDialect(petId, state.contextTag)) || "아직 확정된 사투리 패턴이 없습니다.";
+
+      const sorted = logs.sort((a, b) => b.timestamp - a.timestamp).slice(0, 20);
+      if (!sorted.length) {
+        $("historyList").innerHTML = `<div style="font-size:12px; color:var(--muted);">아직 기록이 없습니다. 관찰 후 원탭 피드백을 남겨보세요.</div>`;
+        return;
+      }
+      $("historyList").innerHTML = sorted.map((l) => {
+        const d = new Date(l.timestamp);
+        const ts = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        const painBadge = (l.painAlertLevel === "high" || l.painAlertLevel === "medium")
+          ? `<span class="pain-dot">통증·불편 주의</span>` : "";
+        return `<div class="hist-item">
+          ${l.thumbnailDataUrl ? `<img src="${l.thumbnailDataUrl}" alt="thumb" />` : ""}
+          <div class="hist-meta">
+            <strong>${escHtml(l.actualIntent)}${painBadge}</strong>
+            <span>${ts} · ${TIME_LABELS[l.timeBucket]} · ${CTX_LABELS[l.contextTag] || l.contextTag}${l.userNote ? " · " + escHtml(l.userNote) : ""}</span>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    async function buildVetReportData() {
+      const petId = activePetId();
+      const pet = await getPetProfile(petId);
+      const now = Date.now();
+      const tx = db.transaction("logs", "readonly");
+      const last7 = (await reqP(
+        tx.objectStore("logs").index("by_pet_time").getAll(IDBKeyRange.bound([petId, now - 7 * 86400000], [petId, now + 1]))
+      )).sort((a, b) => b.timestamp - a.timestamp);
+
+      const painLogs = last7.filter((l) => l.painAlertLevel === "high" || l.painAlertLevel === "medium");
+      const timeCounts = { dawn: 0, morning: 0, afternoon: 0, night: 0 };
+      last7.forEach((l) => { if (timeCounts[l.timeBucket] !== undefined) timeCounts[l.timeBucket]++; });
+      return { pet, last7, painLogs, timeCounts };
+    }
+
+    async function openVetPrintReport() {
+      const { pet, last7, painLogs, timeCounts } = await buildVetReportData();
+      const rows = last7.map((l) => {
+        const d = new Date(l.timestamp).toLocaleString("ko-KR");
+        return `<tr>
+          <td>${escHtml(d)}</td>
+          <td>${escHtml(CTX_LABELS[l.contextTag] || l.contextTag)}</td>
+          <td>${escHtml(l.aiPredicted)}</td>
+          <td>${escHtml(l.actualIntent)}${l.userNote ? ` (${escHtml(l.userNote)})` : ""}</td>
+          <td>${escHtml(l.painAlertLevel || "none")}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="5">최근 7일간 기록된 관찰 이력이 없습니다.</td></tr>`;
+
+      $("vetPrintSheet").innerHTML = `
+        <h1>PET-SENSE 7일 행동·이상 징후 관찰 리포트 (진료 참고용)</h1>
+        <p><strong>반려동물:</strong> ${escHtml(pet.name)} (${pet.species === "cat" ? "고양이" : "강아지"}${pet.breed ? " / " + escHtml(pet.breed) : ""})<br/>
+        <strong>신체 특이사항:</strong> ${escHtml((pet.baselineFlags || []).join(", ") || "없음")}<br/>
+        <strong>집계 기간:</strong> 최근 7일 (${new Date().toLocaleDateString("ko-KR")} 기준) · 총 ${last7.length}건 (통증·불편 주의 ${painLogs.length}건)<br/>
+        <strong>시간대 분포:</strong> 새벽 ${timeCounts.dawn}건 / 오전 ${timeCounts.morning}건 / 오후 ${timeCounts.afternoon}건 / 밤 ${timeCounts.night}건</p>
+        <table>
+          <thead><tr><th>일시</th><th>상황</th><th>AI 관찰 추정</th><th>보호자 확인/메모</th><th>통증 경고</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <p style="font-size:11px; color:#555; margin-top:14px;">* 본 문서는 보호자의 가정 내 관찰 기록을 정리한 진료 보조 자료이며 의학적 진단이 아닙니다.</p>
+      `;
+      window.print();
+    }
+
+    async function copyVetTextSummary() {
+      const { pet, last7, painLogs, timeCounts } = await buildVetReportData();
+      const text = [
+        `[PET-SENSE 7일 관찰 요약 — 진료 참고용]`,
+        `- 개체: ${pet.name} (${pet.species === "cat" ? "고양이" : "강아지"}${pet.breed ? "/" + pet.breed : ""})`,
+        `- 특이사항: ${(pet.baselineFlags || []).join(", ") || "없음"}`,
+        `- 최근 7일 기록: 총 ${last7.length}건 (통증·불편 주의 ${painLogs.length}건)`,
+        `- 시간대 분포: 새벽 ${timeCounts.dawn} / 오전 ${timeCounts.morning} / 오후 ${timeCounts.afternoon} / 밤 ${timeCounts.night}`,
+        `- 주요 기록(최신 8건):`,
+        ...last7.slice(0, 8).map((l) => `  • ${new Date(l.timestamp).toLocaleString("ko-KR")} | ${CTX_LABELS[l.contextTag] || l.contextTag} | ${l.actualIntent} [경고:${l.painAlertLevel}]${l.userNote ? " (" + l.userNote + ")" : ""}`)
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        alert("진료 참고용 7일 요약 텍스트가 클립보드에 복사되었습니다.");
+      } catch (_) {
+        prompt("아래 텍스트를 복사하세요:", text);
+      }
+    }
+
+    /********************************************************************
+     * 6. 초기화 & 이벤트 바인딩
+     ********************************************************************/
+    let blinkTimer = null;
+    function toggleSlowBlink() {
+      const eye = $("eyeVisual"), txt = $("blinkGuideText"), btn = $("blinkToggleBtn");
+      if (blinkTimer) {
+        clearInterval(blinkTimer);
+        blinkTimer = null;
+        eye.classList.remove("closed");
+        txt.textContent = "종료됨 · 다시 누르면 4초 리듬을 시작합니다";
+        btn.textContent = "눈키스 리듬 시작";
+        return;
+      }
+      let phase = 0;
+      const tick = () => {
+        if (phase === 0) { eye.classList.add("closed"); txt.textContent = "천천히 눈을 감아주세요 (2초)..."; }
+        else { eye.classList.remove("closed"); txt.textContent = "부드럽게 눈을 떠주세요 (2초)..."; }
+        phase = 1 - phase;
+      };
+      tick();
+      blinkTimer = setInterval(tick, 2000);
+      btn.textContent = "리듬 정지";
+    }
+
+    async function clearActivePetRecords() {
+      const petId = activePetId();
+      const tx = db.transaction(["logs", "pattern_stats"], "readwrite");
+      const logStore = tx.objectStore("logs");
+      const statStore = tx.objectStore("pattern_stats");
+      const logs = await reqP(logStore.index("by_pet_time").getAll(IDBKeyRange.bound([petId, 0], [petId, Date.now() + 1])));
+      const stats = await reqP(statStore.index("by_pet").getAll(petId));
+      logs.forEach((l) => logStore.delete(l.logId));
+      stats.forEach((s) => statStore.delete(s.patternKey));
+      await new Promise((r) => { tx.oncomplete = r; });
+    }
+
+    async function init() {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+      if (/KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line/i.test(navigator.userAgent)) {
+        $("inappBanner").classList.add("show");
+      }
+      if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+      db = await openDB();
+
+      document.querySelectorAll(".nav-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
+          if (target === "records") refreshAllViews();
+        });
+      });
+
+      document.querySelectorAll("[data-species]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.species === state.species);
+        btn.addEventListener("click", async () => {
+          state.species = btn.dataset.species;
+          localStorage.setItem("ps_species", state.species);
+          document.querySelectorAll("[data-species]").forEach((b) => b.classList.toggle("active", b === btn));
+          await refreshAllViews();
+        });
+      });
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+      document.querySelectorAll("#contextChips .chip").forEach((c) => {
+        c.addEventListener("click", () => {
+          state.contextTag = c.dataset.ctx;
+          document.querySelectorAll("#contextChips .chip").forEach((x) => x.classList.toggle("active", x === c));
+        });
+      });
+
+      $("flipCamBtn").addEventListener("click", () => {
+        state.facingMode = state.facingMode === "environment" ? "user" : "environment";
+        $("flipCamBtn").textContent = state.facingMode === "environment" ? "후면 카메라" : "전면 카메라";
+      });
+      $("captureBtn").addEventListener("click", runLive5SecCapture);
+      $("uploadTriggerBtn").addEventListener("click", () => $("mediaUploadInput").click());
+      $("mediaUploadInput").addEventListener("change", (e) => { if (e.target.files?.[0]) handleGalleryUpload(e.target.files[0]); });
+
+      $("shareCardBtn").addEventListener("click", generateAndShare916Card);
+      $("goVetReportBtn").addEventListener("click", () => document.querySelector('[data-tab="records"]').click());
+      $("printVetBtn").addEventListener("click", openVetPrintReport);
+      $("copyVetTextBtn").addEventListener("click", copyVetTextSummary);
+
+      document.querySelectorAll("#fbChips .fb-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!state.lastResult) return;
+          const intent = btn.dataset.intent === "AI_MATCH" ? state.lastResult.primaryState : btn.dataset.intent;
+          await saveFeedbackRecord({
+            petId: activePetId(),
+            result: state.lastResult,
+            contextTag: state.contextTag,
+            feedbackType: btn.dataset.fb,
+            actualIntent: intent,
+            userNote: $("fbMemoInput").value.trim(),
+            thumb: state.lastThumb
+          });
+          $("fbMemoInput").value = "";
+          $("fbMsg").textContent = `✓ "${intent}" 피드백 저장 완료 (동일 조건 2회 누적 시 사투리 자동 반영)`;
+          await refreshAllViews();
+        });
+      });
+
+      $("clickerBtn").addEventListener("click", playClickerSound);
+      $("recallChimeBtn").addEventListener("click", playRecallChime);
+      $("calmToneBtn").addEventListener("click", playCalmTone);
+      $("blinkToggleBtn").addEventListener("click", toggleSlowBlink);
+
+      $("clearLogsBtn").addEventListener("click", async () => {
+        const spName = state.species === "cat" ? "고양이" : "강아지";
+        if (!confirm(`현재 선택된 ${spName}의 기록과 사투리 통계를 초기화할까요?`)) return;
+        await clearActivePetRecords();
+        await refreshAllViews();
+      });
+
+      ["petModal", "settingsModal"].forEach((id) => {
+        $(id).addEventListener("click", (e) => { if (e.target === $(id)) $(id).close(); });
+      });
+
+      $("openPetBtn").addEventListener("click", async () => {
+        const pet = await getPetProfile(activePetId());
+        $("petNameInput").value = pet.name || "";
+        $("petBreedInput").value = pet.breed || "";
+        $("petFlagsInput").value = (pet.baselineFlags || []).join(", ");
+        $("petModal").showModal();
+      });
+      $("closePetBtn").addEventListener("click", () => $("petModal").close());
+      $("savePetBtn").addEventListener("click", async () => {
+        await savePetProfile({
+          petId: activePetId(),
+          name: $("petNameInput").value.trim() || "우리 아이",
+          species: state.species,
+          breed: $("petBreedInput").value.trim(),
+          baselineFlags: $("petFlagsInput").value.split(",").map((s) => s.trim()).filter(Boolean)
+        });
+        $("petModal").close();
+        await refreshAllViews();
+      });
+
+      $("openSettingsBtn").addEventListener("click", () => {
+        $("workerUrlInput").value = state.workerUrl;
+        $("connTestMsg").textContent = "";
+        $("settingsModal").showModal();
+      });
+      $("closeSettingsBtn").addEventListener("click", () => $("settingsModal").close());
+      $("saveSettingsBtn").addEventListener("click", () => {
+        state.workerUrl = normalizeWorkerUrl($("workerUrlInput").value);
+        localStorage.setItem("ps_worker_url", state.workerUrl);
+        workerHealth = { checked: false, ok: false, hasKey: false, detail: null };
+        $("settingsModal").close();
+        refreshAllViews();
+      });
+
+      $("testConnBtn").addEventListener("click", async () => {
+        const norm = normalizeWorkerUrl($("workerUrlInput").value);
+        if (!norm) { $("connTestMsg").textContent = "Worker URL을 먼저 입력해 주세요."; return; }
+        const healthUrl = norm.replace(/\/api\/analyze$/, "/api/health");
+        $("connTestMsg").textContent = "연결 확인 중...";
+        try {
+          const r = await fetch(healthUrl);
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error("응답 오류");
+          workerHealth = { checked: true, ok: true, hasKey: Boolean(d.hasGeminiKey), detail: d };
+          paintConnStatus();
+          $("connTestMsg").textContent = d.hasGeminiKey
+            ? `✓ 정상 연결! (룰북 ${d.rulesCount}종 · 기본:${d.models.standard} / 정밀:${d.models.deep})`
+            : "⚠ Worker는 연결됐으나 GEMINI_API_KEY 환경변수가 비어 있습니다.";
+        } catch (e) {
+          $("connTestMsg").textContent = `✕ 연결 실패: 주소 또는 CORS 설정을 확인하세요 (${e.message})`;
+        }
+      });
+
+      $("exportBtn").addEventListener("click", async () => {
+        const tx = db.transaction(["pets", "logs", "pattern_stats"], "readonly");
+        const dump = {
+          exportedAt: new Date().toISOString(),
+          pets: await reqP(tx.objectStore("pets").getAll()),
+          pattern_stats: await reqP(tx.objectStore("pattern_stats").getAll()),
+          logs: (await reqP(tx.objectStore("logs").getAll())).map((l) => ({ ...l, thumbnailDataUrl: null }))
+        };
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" }));
+        a.download = `pet-sense-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+      });
+      $("importBtn").addEventListener("click", () => $("importFile").click());
+      $("importFile").addEventListener("change", async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const data = JSON.parse(await f.text());
+        const tx = db.transaction(["pets", "logs", "pattern_stats"], "readwrite");
+        (data.pets || []).forEach((p) => tx.objectStore("pets").put(p));
+        (data.pattern_stats || []).forEach((s) => tx.objectStore("pattern_stats").put(s));
+        (data.logs || []).forEach((l) => tx.objectStore("logs").put(l));
+        await new Promise((r) => { tx.oncomplete = r; });
+        await refreshAllViews();
+        alert("사투리 사전 복원이 완료되었습니다.");
+      });
+
+      await refreshAllViews();
+    }
+
+    init();
+  </script>
+</body>
+</html>

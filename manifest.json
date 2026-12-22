@@ -1,0 +1,19 @@
+{
+  "name": "PET-SENSE | 반려동물 행동·사투리 코치",
+  "short_name": "PET-SENSE",
+  "description": "5초 멀티모달 관찰과 개체 전용 사투리 학습 기반 강아지·고양이 행동 분석 웹앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+name = "pet-sense-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# 2026-12 기준 신규 Gemini API 키에서 gemini-2.5-flash / gemini-2.5-flash-lite 는 404(신규 사용자 종료)입니다.
+# 실제 동작하는 gemini-3.5-flash-lite 를 기본으로 두고, MODEL_FALLBACK_MODELS → 내장 DEFAULT_MODELS 순으로 자동 폴백합니다.
+MODEL_STANDARD = "gemini-3.5-flash-lite"
+MODEL_DEEP = "gemini-3.5-flash-lite"
+MODEL_FALLBACK_MODELS = "gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3.5-flash"
+DAILY_LIMIT = "30"
+# GitHub Pages 도메인(+ 로컬 미리보기)만 허용합니다. 여러 개면 쉼표로 구분하세요.
+ALLOWED_ORIGINS = "https://jangaom80-blip.github.io,http://localhost:8000,http://127.0.0.1:8000"
+
+# 일일 호출 제한(Rate Limit) 활성화 시 아래 주석 해제 후 KV ID 입력
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

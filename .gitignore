@@ -1,0 +1,14 @@
+# Local env & secrets
+.env
+.env.*
+.dev.vars
+
+# Wrangler / Node
+.wrangler/
+node_modules/
+dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log

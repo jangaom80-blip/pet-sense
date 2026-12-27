@@ -6,8 +6,6 @@
 - AI 프록시(Cloudflare Worker): https://pet-sense-api.aom100.workers.dev
 - 저장소: https://github.com/jangaom80-blip/pet-sense
 
-> 천명당(사주) 서비스와는 저장소·Worker·주소가 완전히 분리되어 있습니다.
-
 ## 폴더 구조
 
 ```text

@@ -1,7 +1,7 @@
 {
-  "name": "PET-SENSE | 반려동물 행동·사투리 코치",
+  "name": "PET-SENSE | 동물 언어 사람말 통역기",
   "short_name": "PET-SENSE",
-  "description": "5초 멀티모달 관찰과 개체 전용 사투리 학습 기반 강아지·고양이 행동 분석 웹앱",
+  "description": "사진 한 장, 3초 소리·몸짓으로 강아지·고양이의 말을 사람말로 통역 — 동물행동학·훈련사·수의학 근거 기반",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

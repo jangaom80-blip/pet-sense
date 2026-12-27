@@ -1,8 +1,13 @@
 /**
- * PET-SENSE AI Proxy Worker (Standalone — 40종 행동학 룰북 완전 내장)
+ * PET-SENSE 동물 언어 사람말 통역기 Worker (Standalone — 40종 행동학 룰북 + 전문가 근거 내장)
  * Endpoints:
- *   GET  /api/health  -> 연결 상태, API 키 등록 여부, 룰북 개수, 모델 체인 확인
- *   POST /api/analyze -> 멀티모달 프레임(1~6장) + 오디오 + 실측 수치 + 사투리 분석
+ *   GET  /api/health  -> 연결 상태, API 키 등록 여부, 룰북 개수, 통역 스키마 버전, 모델 체인 확인
+ *   POST /api/analyze -> 멀티모달 프레임(1~6장) + 오디오 + 실측 수치 + 개체 사투리
+ *                        -> primaryState(행동 해석) + humanTranslation(1인칭 사람말 통역)
+ *                           + emotionTag(감정·의도 요약) + expertBasis(행동학·훈련사·수의학 근거)
+ *
+ * 2026-12-27 v2: '동물 언어 통역기' 개편 — 기존 응답 키 100% 하위호환 유지,
+ *   humanTranslation / emotionTag / expertBasis 3개 필드 추가.
  *
  * 환경 변수 (Settings -> Variables and Secrets)
  *   GEMINI_API_KEY           (필수, Secret) Google AI Studio Gemini API 키
@@ -27,11 +32,71 @@ const DEFAULT_MODELS = [
 ];
 const GEMINI_TIMEOUT_MS = 45000;
 const GEMINI_BUDGET_MS = 55000;
+// 기존 응답 키(하위호환 유지) — 절대 제거하지 않는다.
 const REQUIRED_RESULT_KEYS = [
   "status", "primaryState", "confidence", "painAlertLevel", "vocalCode",
   "matchedPatternId", "dialectApplied", "dialectReason",
   "indicators", "actionGuide", "disclaimer"
 ];
+// v2 '사람말 통역' 3종 필드
+const TRANSLATION_KEYS = ["humanTranslation", "emotionTag", "expertBasis"];
+const REQUIRED_RESULT_KEYS_V2 = [...REQUIRED_RESULT_KEYS, ...TRANSLATION_KEYS];
+const RULEBOOK_VERSION = "2026-12-27-interpreter-v2";
+
+// 통역의 근거가 되는 공신력 있는 동물행동학·훈련사·수의학 자료
+const EXPERT_SOURCES = {
+  calming: "Turid Rugaas 《On Talking Terms With Dogs: Calming Signals》 — 카밍 시그널",
+  fgs: "Feline Grimace Scale (Evangelista et al., 2019; Orr et al.) — 고양이 안면 통증 척도",
+  caninePain: "Colorado State University Canine Acute Pain Scale · AAHA — 개 통증·불편 징후",
+  trainer: "AVSAB · force-free(긍정강화) 훈련 원칙 — 처벌·소리치기 대신 환경 관리와 대체 행동 보상",
+  vet: "수의학 감별 원칙 — 행동만으로 병명을 단정하지 않고 식욕·배변·활동량과 함께 수의사 상담",
+  catEnv: "ISFM/AAFP Feline Environmental Needs Guidelines — 숨을 곳·수직 공간·자원 분산·화장실 N+1",
+  dogWelfare: "Dogs Trust · RSPCA 행동 복지 가이드 — 수면·자원 지키기·안전 거리 존중"
+};
+
+// 40종 룰별 '왜 이렇게 통역하는지' 전문가 근거 (프롬프트의 expertBasis 작성에 주입)
+const RULE_BASIS = {
+  dog_01: "카밍 시그널(루가스): 입술 핥기·시선 회피·고개 돌리기는 갈등 회피·긴장 완화 신호",
+  dog_02: "카밍 시그널: 스트레스·긴장 상황에서의 자가 진정 하품, 직후 몸 털기 동반",
+  dog_03: "행동학·훈련사: 고래눈·경직·납작 귀는 방어 경고의 마지막 단계 — 물기 직전 신호",
+  dog_04: "행동학(플레이 시그널): 앞다리 낮춤(play bow)·유연한 꼬리·부드러운 눈은 놀이 초대",
+  dog_05: "수의학: 과열·통증·불안 시 헐떡임 — 입꼬리 당김·동공 확대 동반 시 스트레스·불편",
+  dog_06: "행동학: 소리 방향으로 귀·시선 고정, 높고 좁은 꼬리는 영역 알림·경계 짖음",
+  dog_07: "행동분석(조작적 조건화): 원하는 대상 번갈아 응시·앞발 톡톡은 학습된 요구 신호",
+  dog_08: "분리불안 연구(Overall et al.): 외출 준비·현관 응시·서성임·문 긁기는 분리 스트레스",
+  dog_09: "카밍 시그널: 몸 경직·꼬리 감음·눈 피함이 동반된 배 보기는 복종·유화 신호",
+  dog_10: "CSU Canine Acute Pain Scale: 미간 주름·처진 귀·웅크림·부위 집착 핥기는 통증 의심",
+  dog_11: "공포 회피 행동: 납작 귀·꼬리 말림·뒤로 체중 이동은 공포로 인한 이동 거부",
+  dog_12: "행동학: 고정 응시(hard stare)·높고 뻣뻣한 꼬리는 고각성 경계 — 꼬리 흔듦만으로 우호 판단 금지",
+  dog_13: "카밍 시그널·전위 행동: 갑작스러운 킁킁·몸 긁기는 갈등 회피를 위한 대체 행동",
+  dog_14: "자원 지키기(resource guarding): 눈만 치켜뜨고 밥그릇·껌을 덮고 급식하는 것은 소유 자원 경고",
+  dog_15: "행동학: 수면·휴식 공간 방해 시 납작 귀·경직·윗입술 들림은 방어 경고",
+  dog_16: "행동학: 동공 확대·거친 꼬리·점프 물기는 흥분 과열 — 감정 조절 한계",
+  dog_17: "CSU 통증 척도·응급: 꼬리 안 흔듦·경직된 기도 자세·침흘림은 급성 복통 응급 점검",
+  dog_18: "노령견 인지기능장애(CCDS) 기준: 야간 배회·벽 멍하니 응시·길 잃음은 인지·감각 저하",
+  dog_19: "행동학: 자연스러운 귀·부드러운 눈·사지 힘 풀림은 안정·이완 상태",
+  dog_20: "행동학: 몸 기대기·엉덩이까지 흔드는 꼬리·온화한 눈맞춤은 신뢰·애정 표현",
+  cat_01: "Feline Grimace Scale: 귀 바깥 회전·눈 가늘게·주둥이 긴장·머리 숙임은 통증 고위험",
+  cat_02: "행동학: 비행기귀·동공 급확대·꼬리 끝 톡톡·등 피부 떨림은 과자극 — 물기 전 경고",
+  cat_03: "행동학: 수직 꼬리·물음표 끝·비비기는 사회적 인사·식사 요구 신호",
+  cat_04: "행동학: 낮은 꼬리·동공 확대·배회·긴 울음은 불안·탐색·환경 적응 요청",
+  cat_05: "행동학: 눈키스(천천히 감았다 뜨기)·뺨 비비기·꾹꾹이는 신뢰·애정 표현",
+  cat_06: "행동학: 납작 귀·모든 털 세움·하악질은 공포 기반 방어 위협 — 강제 접근 금지",
+  cat_07: "사냥 본능: 창밖 먹잇감 응시·턱 떨림(채터링)은 사냥 흥분·좌절",
+  cat_08: "행동학: 귀 레이더·뜬 눈·팽팽한 식빵 자세는 편안이 아닌 경계 대기",
+  cat_09: "수의학: 고양이는 통증·스트레스 완화를 위해 골골송을 부림 — 식욕·움직임 저하 동반 시 통증 의심",
+  cat_10: "ISFM 환경 가이드: 화장실 반복 응시·바닥 긁기·꼬리 흔듦은 화장실 위생·물·문 점검 요구",
+  cat_11: "행동학: 완전 납작 귀·병솔 꼬리·역할 교대 없는 추격은 심각한 다묘 갈등",
+  cat_12: "행동학: 역할 교대·1~2초 멈춤·꼬리가 안 부푼 레슬링은 건강한 사회성 놀이",
+  cat_13: "ISFM 자원 분산: 고정 응시·통로 차단·우회는 보이지 않는 영역 압박 — 자원 N+1 배치",
+  cat_14: "사냥 욕구: 발목 집중·낮은 엎드림·엉덩이 흔듦은 놀이 사냥 본능 — 손·발로 놀아주지 않기",
+  cat_15: "정상 행동: 저녁·배변 후 전력질주·게걸음은 에너지 발산(zoomies)",
+  cat_16: "수의학 응급: 수컷 고양이 화장실 빈번 출입·소변 없음·생식기 핥기는 요도 폐색 응급",
+  cat_17: "수의치과: 먹다 떨어뜨림·고개 기울임·침흘림·입 주변 긁기는 구강·치아 통증 의심",
+  cat_18: "ISFM/AAFP 노령묘 가이드: 점프 주저·낮은 곳 선호·털 뭉침은 관절 통증 — 절뚝임 없어도 의심",
+  cat_19: "행동의학: 특정 부위만 거칠게 핥아 털 빠짐은 통증·피부 알레르기·스트레스 자가진정",
+  cat_20: "행동학·노령묘: 새벽 울음은 놀이 부족·루틴 요구 또는 갑상선·고혈압·인지 저하 점검"
+};
 
 const MASTER_RULES = [
   // ================= 강아지 20종 =================
@@ -84,7 +149,8 @@ const RESPONSE_SCHEMA = {
   required: [
     "status", "primaryState", "confidence", "painAlertLevel", "vocalCode",
     "matchedPatternId", "dialectApplied", "dialectReason",
-    "indicators", "actionGuide", "disclaimer"
+    "indicators", "actionGuide", "disclaimer",
+    "humanTranslation", "emotionTag", "expertBasis"
   ],
   properties: {
     status: { type: "STRING", enum: ["analyzed", "unreadable"] },
@@ -110,7 +176,10 @@ const RESPONSE_SCHEMA = {
       }
     },
     actionGuide: { type: "ARRAY", items: { type: "STRING" } },
-    disclaimer: { type: "STRING" }
+    disclaimer: { type: "STRING" },
+    humanTranslation: { type: "STRING" },
+    emotionTag: { type: "STRING" },
+    expertBasis: { type: "STRING" }
   }
 };
 
@@ -146,16 +215,30 @@ async function checkRateLimit(request, env) {
   return { allowed: true, remaining: limit - curr - 1 };
 }
 
-function buildSystemPrompt(species, dialectContext) {
+function buildSystemPrompt(species, dialectContext, petName) {
   const sp = species === "cat" ? "cat" : "dog";
   const spName = sp === "cat" ? "고양이" : "강아지";
+  const emoji = sp === "cat" ? "🐱" : "🐶";
   const rulesText = MASTER_RULES
     .filter((r) => r.sp === sp)
-    .map((r) => `[${r.id}|${r.pri}] ${r.cat} | 오해:${r.mis} | 시각:${r.vis} | 음향:${r.ac} | 맥락:${r.ctx} | 대응:${r.act}`)
+    .map((r) => `[${r.id}|${r.pri}] ${r.cat} | 오해:${r.mis} | 시각:${r.vis} | 음향:${r.ac} | 맥락:${r.ctx} | 대응:${r.act} | 근거:${RULE_BASIS[r.id] || ""}`)
     .join("\n");
+  const sourcesText = Object.values(EXPERT_SOURCES).map((s) => `- ${s}`).join("\n");
+  const childName = String(petName || "").trim().slice(0, 20) || "우리 아이";
 
-  return `당신은 수의행동학 기준을 따르는 ${spName} 행동 관찰 코치다.
-"엄마 사랑해", "간식 줘!" 같은 오락성 창작 번역은 절대 금지하며, 이미지 프레임·오디오·Web Audio 실측 수치·아래 20종 룰북을 객관적으로 대조해 JSON으로만 답하라.
+  return `당신은 동물행동학·긍정강화 훈련사·수의학 자료를 근거로 ${spName}의 말을 사람말로 통역하는 '동물 언어 통역기'다.
+반려동물이 보호자에게 직접 말을 거는 1인칭 한국어 통역(humanTranslation)을 만들되, 관찰 근거 없는 오락성 대사("엄마 사랑해", "간식 줘!")를 지어내지 말고 현재 이미지 프레임·오디오·Web Audio 실측 수치·아래 20종 룰북에서 확인된 신호만 사람말로 옮겨라. JSON으로만 답하라.
+
+[참고하는 전문가 자료]
+${sourcesText}
+
+[통역 출력 규칙 — 반드시 지킬 것]
+1) humanTranslation: ${spName}가 보호자에게 직접 말하는 1인칭 한국어. 1~2문장, 45~100자. "주인아" 또는 "보호자야" 같은 자연스러운 호칭으로 시작. 지금 느끼는 감정과 원하는 바를 보호자가 바로 이해하도록 따뜻하고 솔직하게. 종 이모지는 문장 끝에 ${emoji} 1개만. 말투 예시: "주인아, 지금 문 앞 소리 신경 쓰여서 잠깐 귀 세웠어! 별일 아닌지 한 번만 봐줘 ${emoji}"
+   - painAlertLevel이 high이거나 pri: critical 룰에 걸리면 장난스러운 어투를 금지하고 진지하고 다급하게: "보호자야, 여기 아파서 웅크리고 있어… 병원 한번 가보자 ${emoji}"
+   - status="unreadable"이면 억지 통역 대신: "사진이 흐려서 내 표정이 잘 안 보여… 한 장 더 찍어줄래? ${emoji}"
+   - 아이 이름(${childName})을 부르는 게 자연스러우면 이름을 불러도 된다. 사람에게 없는 사실(간식 줬다, 산책 갔다 등)을 지어내지 말 것.
+2) emotionTag: 한눈에 보이는 4~12자 감정·의도 요약. 예: "경계·확인 요청", "반가움·놀이 요청", "긴장·거리 필요", "불편·휴식 요청", "통증·병원 필요", "호기심·탐색 중".
+3) expertBasis: 왜 이렇게 통역했는지 동물행동학·훈련사·수의학 관점의 근거 1~2문장. 매칭된 룰의 [근거]와 실제 관찰 지표를 자연스럽게 연결해 설명. 예: "카밍 시그널의 입술 핥기·시선 회피는 갈등을 피하려는 신호이고, 현재 반 걸음 물러선 자세도 긴장 완화를 위한 몸짓입니다." 병명을 단정하지 말 것.
 
 [판단 우선순위 — 엄수]
 1순위(안전 최우선): 급성 통증, 호흡 곤란, 심한 경직, 배뇨/구강/복통 의심(pri: critical/high)이 보이면 [개체 사투리]를 무시하고 통증·경고 신호를 최우선 출력하며 painAlertLevel을 medium 또는 high로 설정한다.
@@ -165,9 +248,13 @@ function buildSystemPrompt(species, dialectContext) {
 [의료·법적 안전 규칙]
 - 방광염·췌장염·관절염 등 병명을 단정 진단하지 말고 "~행동 징후가 관찰됩니다", "수의사 상담을 권장합니다"로 표현한다.
 - disclaimer는 반드시 "본 결과는 AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다."로 고정한다.
+- humanTranslation도 진단명을 말하지 않는다.
 
 [${spName} 판독 기준 룰북 20종]
 ${rulesText}
+
+[아이 정보]
+이름: ${childName}
 
 [개체 사투리 및 신체 특성]
 ${dialectContext ? dialectContext.slice(0, 450) : "등록된 사투리 없음"}`;
@@ -254,10 +341,18 @@ async function callGeminiModel(model, requestBody, apiKey, timeoutMs) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw geminiErr("gemini_schema_mismatch", 502, true, "");
     }
-    const missing = REQUIRED_RESULT_KEYS.filter((k) => !(k in parsed));
+    const missing = REQUIRED_RESULT_KEYS_V2.filter((k) => {
+      if (!(k in parsed)) return true;
+      if (TRANSLATION_KEYS.includes(k) && !String(parsed[k] || "").trim()) return true;
+      return false;
+    });
     if (missing.length) {
       throw geminiErr("gemini_schema_mismatch", 502, true, `missing: ${missing.join(",")}`);
     }
+    // 통역 3필드는 길이를 보수적으로 정리
+    parsed.humanTranslation = String(parsed.humanTranslation).trim().slice(0, 240);
+    parsed.emotionTag = String(parsed.emotionTag).trim().slice(0, 40);
+    parsed.expertBasis = String(parsed.expertBasis).trim().slice(0, 420);
     return parsed;
   } catch (e) {
     if (e && e.isGeminiError) throw e;
@@ -309,8 +404,14 @@ export default {
         ok: true,
         service: "PET-SENSE AI Proxy",
         rulesCount: MASTER_RULES.length,
+        rulebookVersion: RULEBOOK_VERSION,
         hasGeminiKey: Boolean(env.GEMINI_API_KEY),
         hasKvRateLimit: Boolean(env.RATE_LIMIT_KV),
+        interpreter: "animal-to-human",
+        schemaVersion: 2,
+        resultKeys: REQUIRED_RESULT_KEYS_V2,
+        translationKeys: TRANSLATION_KEYS,
+        expertSources: Object.values(EXPERT_SOURCES),
         models: { standard: standardChain[0], deep: deepChain[0], standardChain, deepChain }
       }, 200, cors);
     }
@@ -337,6 +438,7 @@ export default {
         contextTag = "general",
         sourceType = "live_5sec",
         dialectContext = "",
+        petName = "",
         audioMetrics = {},
         frames = [],
         audio = null
@@ -350,13 +452,13 @@ export default {
 
       const userParts = [{
         text: [
-          `대상: ${petType === "cat" ? "고양이" : "강아지"} | 모드: ${mode === "deep" ? "정밀·통증 우선" : "일반 분석"}`,
+          `대상: ${petType === "cat" ? "고양이" : "강아지"} | 아이 이름: ${String(petName || "").trim().slice(0, 20) || "미상"} | 모드: ${mode === "deep" ? "정밀·통증 우선" : "일반 분석"}`,
           `입력 방식: ${sourceType} (프레임 ${frames.length}장, 오디오 ${hasAudio ? "포함" : "없음-시각 중심 판독"})`,
           `상황 태그: ${contextTag}`,
           hasAudio
-            ? `브라우저 오디오 실측: 중앙 피치 ${audioMetrics.medianPitchHz || 0}Hz, 최대음압 ${audioMetrics.maxDb || -60}dB, 5초 발성 ${audioMetrics.burstCount || 0}회, 평균길이 ${audioMetrics.avgBurstSec || 0}초`
+            ? `브라우저 오디오 실측: 중앙 피치 ${audioMetrics.medianPitchHz || 0}Hz, 최대음압 ${audioMetrics.maxDb || -60}dB, 발성 ${audioMetrics.burstCount || 0}회, 평균길이 ${audioMetrics.avgBurstSec || 0}초`
             : `오디오가 없으므로 vocal 지표에는 "오디오 미포함(시각 기반 추정)"이라고 명시하라.`,
-          `첨부 데이터를 종합해 한국어 JSON으로 응답하라.`
+          `첨부 데이터를 종합해 한국어 JSON으로 응답하라. 기존 필드(status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer)에 더해 humanTranslation(1인칭 사람말 통역), emotionTag(감정·의도 요약), expertBasis(행동학·훈련사·수의학 근거)를 반드시 채워라.`
         ].join("\n")
       }];
 
@@ -371,7 +473,7 @@ export default {
       }
 
       const requestBody = {
-        systemInstruction: { parts: [{ text: buildSystemPrompt(petType, dialectContext) }] },
+        systemInstruction: { parts: [{ text: buildSystemPrompt(petType, dialectContext, petName) }] },
         contents: [{ role: "user", parts: userParts }],
         generationConfig: {
           temperature: 0.2,
@@ -399,7 +501,7 @@ export default {
 
       return jsonResp({
         ...outcome.parsed,
-        _meta: { model: outcome.model, remainingToday: rate.remaining }
+        _meta: { model: outcome.model, remainingToday: rate.remaining, rulebookVersion: RULEBOOK_VERSION }
       }, 200, cors);
     } catch (err) {
       return jsonResp({ error: "Worker 내부 오류", detail: String(err.message || err) }, 500, cors);

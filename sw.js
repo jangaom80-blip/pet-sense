@@ -1,4 +1,4 @@
-const CACHE_NAME = "pet-sense-v1";
+const CACHE_NAME = "pet-sense-v2-interpreter";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

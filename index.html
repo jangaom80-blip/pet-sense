@@ -352,6 +352,7 @@
     /* ── Report ───────────────────────────── */
     .report { display: none; flex-direction: column; gap: 13px; }
     .report.show { display: flex; }
+    #reportArea { scroll-margin-top: 12px; }
 
     .speech-card {
       background: linear-gradient(155deg, #332b1a 0%, #1c2333 68%);
@@ -2007,9 +2008,22 @@
       return `${petName}, 지금 내 몸짓을 한 번 더 살펴봐 줘!`;
     }
 
+    const SCORE_KO = {
+      normal: "정상", abnormal: "비정상", soft: "부드러움", relaxed: "이완", calm: "안정", neutral: "중립",
+      alert: "경계", tense: "긴장", stiff: "경직", focused: "집중", forward: "앞쪽", pinned: "납작함", back: "뒤로 젖힘",
+      high: "높음", medium: "중간", moderate: "중간", low: "낮음", mild: "경미", critical: "매우 높음", severe: "매우 높음",
+      none: "없음", unknown: "관찰 불가", unobservable: "관찰 불가", "not visible": "관찰 불가", silent: "무음", absent: "안 보임",
+      wide: "동공 확대", dilated: "동공 확대", narrowed: "가늘어짐", wagging: "흔들림", tucked: "감춤", raised: "들림"
+    };
+    function koScore(v) {
+      const raw = String(v ?? "-").trim();
+      const key = raw.toLowerCase().replace(/[\s_-]+/g, " ");
+      return SCORE_KO[key] || raw;
+    }
+
     function renderReport(res, metrics) {
       $("reportArea").classList.add("show");
-      const petName = state.petName || (state.species === "cat" ? "우리 고양이" : "우리 고양이");
+      const petName = state.petName || (state.species === "cat" ? "우리 고양이" : "우리 강아지");
       const unreadable = res.status === "unreadable";
 
       $("speechWho").textContent = petName;
@@ -2047,7 +2061,7 @@
       $("indList").innerHTML = Object.entries(map).map(([k, label]) => {
         const it = res.indicators?.[k] || { score: "-", note: "-" };
         return `<div class="ind">
-          <div class="ind-top"><span>${label}</span><span class="ind-score">${escHtml(it.score)}</span></div>
+          <div class="ind-top"><span>${label}</span><span class="ind-score">${escHtml(koScore(it.score))}</span></div>
           <div class="ind-note">${escHtml(it.note)}</div>
         </div>`;
       }).join("");
@@ -2171,7 +2185,7 @@
         ctx.fill();
         ctx.fillStyle = "#f5c15a";
         ctx.font = "bold 26px -apple-system, sans-serif";
-        ctx.fillText(`${label} · ${String(it.score || "-").slice(0, 22)}`, 118, curY + 36);
+        ctx.fillText(`${label} · ${koScore(it.score).slice(0, 22)}`, 118, curY + 36);
         ctx.fillStyle = "#cbd5e1";
         ctx.font = "22px -apple-system, sans-serif";
         ctx.fillText(String(it.note || "").slice(0, 46), 118, curY + 70);

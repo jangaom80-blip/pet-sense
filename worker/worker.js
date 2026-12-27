@@ -301,6 +301,62 @@ function geminiErr(message, status, retryable, detail) {
   return { isGeminiError: true, message, status, retryable, detail: detail || "" };
 }
 
+// 모델이 가끔 같은 구절을 수백 번 반복하는 글리치를 낸다(예: "용합니다용합니다...").
+// 2~24자 단위의 3회 이상 연속 반복을 1회로 줄이고, 원문 대비 심하게 무너지면 빈 문자열로 신호한다.
+function collapseRepeats(text) {
+  let t = String(text || "").trim();
+  for (let pass = 0; pass < 4; pass++) {
+    const next = t
+      .replace(/(.{2,24}?)\1{2,}/gu, "$1")
+      .replace(/(.)\1{5,}/gu, "$1$1");
+    if (next === t) break;
+    t = next;
+  }
+  return t.trim();
+}
+
+function cleanFieldText(text) {
+  const orig = String(text || "").trim();
+  if (!orig) return "";
+  const collapsed = collapseRepeats(orig);
+  if (orig.length >= 40 && collapsed.length < orig.length * 0.6) return "";
+  return collapsed;
+}
+
+// 통역 3필드·지표 텍스트를 안전하게 정리 (비정상 반복 → 기본 한국어 문구로 대체)
+function sanitizeTranslationFields(parsed, petType) {
+  const emoji = petType === "cat" ? "🐱" : "🐶";
+  const unreadable = parsed.status === "unreadable";
+  parsed.humanTranslation = cleanFieldText(parsed.humanTranslation);
+  parsed.emotionTag = cleanFieldText(parsed.emotionTag);
+  parsed.expertBasis = cleanFieldText(parsed.expertBasis);
+
+  if (!parsed.humanTranslation || parsed.humanTranslation.length < 6) {
+    parsed.humanTranslation = unreadable
+      ? `사진이 흐려서 내 표정이 잘 안 보여… 한 장 더 찍어줄래? ${emoji}`
+      : `보호자야, 지금 내 표정과 몸짓을 한 번 더 살펴봐 줘 ${emoji}`;
+  }
+  if (!parsed.emotionTag || parsed.emotionTag.length < 2) {
+    parsed.emotionTag = unreadable ? "다시 촬영 필요" : "통역 완료";
+  }
+  if (!parsed.expertBasis || parsed.expertBasis.length < 12) {
+    parsed.expertBasis = "동물행동학·훈련사·수의학 기준 40종 룰북과 관찰 지표를 대조해 통역했습니다.";
+  }
+  if (parsed.indicators && typeof parsed.indicators === "object") {
+    for (const key of ["ears", "eyes", "tail", "posture", "vocal"]) {
+      const it = parsed.indicators[key];
+      if (it && typeof it === "object") {
+        if (typeof it.score === "string") it.score = cleanFieldText(it.score).slice(0, 40) || "관찰 불가";
+        if (typeof it.note === "string") it.note = cleanFieldText(it.note).slice(0, 160) || "시각 정보만으로 판독했습니다.";
+      }
+    }
+  }
+  parsed.humanTranslation = parsed.humanTranslation.slice(0, 240);
+  parsed.emotionTag = parsed.emotionTag.slice(0, 40);
+  parsed.expertBasis = parsed.expertBasis.slice(0, 420);
+  return parsed;
+}
+
 async function callGeminiModel(model, requestBody, apiKey, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -501,8 +557,9 @@ export default {
         return jsonResp({ error: `Gemini API 오류 (${st})`, detail: String((err && err.detail) || "모든 모델 호출 실패").slice(0, 350) }, 502, cors);
       }
 
+      const safeParsed = sanitizeTranslationFields(outcome.parsed, petType);
       return jsonResp({
-        ...outcome.parsed,
+        ...safeParsed,
         _meta: { model: outcome.model, remainingToday: rate.remaining, rulebookVersion: RULEBOOK_VERSION }
       }, 200, cors);
     } catch (err) {

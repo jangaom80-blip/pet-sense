@@ -622,13 +622,81 @@
 
     @media (min-width: 760px) {
       .app { max-width: 860px; padding: 22px 24px 110px; gap: 16px; }
-      .action-stack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-      .big-btn { min-height: 108px; }
-      .big-btn.photo { grid-column: span 1; }
+      .big-btn.hero-cta { min-height: 104px; }
       nav.bottom-nav { max-width: 860px; border-radius: 18px 18px 0 0; }
       .speech-text { font-size: 25px; }
       #reportArea { max-width: 720px; margin: 0 auto; width: 100%; }
     }
+
+    /* ── v3 초간단 홈 ─────────────────────── */
+    .hero-sub { font-size: 12.5px; letter-spacing: -0.02em; }
+    .brand h1 { font-size: 18px; gap: 5px; }
+    .brand-tag { font-size: 10px; padding: 2px 6px; }
+    .big-btn.hero-cta { min-height: 98px; padding: 18px; border-radius: 24px; gap: 15px; }
+    .big-btn.hero-cta .big-ico { width: 58px; height: 58px; font-size: 30px; border-radius: 18px; }
+    .big-btn.hero-cta .big-txt strong { font-size: 21px; }
+    .big-btn.hero-cta .big-txt small { font-size: 12.5px; }
+    .action-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .big-btn.compact { min-height: 84px; padding: 12px; gap: 8px; border-radius: 18px; flex-direction: column; align-items: flex-start; justify-content: center; }
+    .big-btn.compact .big-ico { width: 34px; height: 34px; font-size: 18px; border-radius: 10px; }
+    .big-btn.compact .big-txt strong { font-size: 14.5px; }
+    .big-btn.compact .big-txt small { font-size: 11px; }
+    .ctx-block { display: flex; flex-direction: column; }
+    .ctx-title { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); margin: 0 2px 7px; }
+    .ctx-now { color: var(--amber); font-weight: 800; }
+    .ctx-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .ctx-chips .chip { width: 100%; text-align: center; padding: 10px 4px; font-size: 13px; min-height: 42px; white-space: nowrap; display: flex; align-items: center; justify-content: center; }
+
+    /* ── v3 결과: 말투 탭·음성·감정 게이지·5부위·3단 가이드 ── */
+    .tone-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 10px; background: rgba(0, 0, 0, 0.24); padding: 4px; border-radius: 13px; }
+    .tone-tab { background: transparent; border: none; color: #c9d3e2; font-size: 12.5px; font-weight: 800; padding: 9px 2px; border-radius: 10px; cursor: pointer; min-height: 38px; }
+    .tone-tab.active { background: var(--amber); color: #1b1406; }
+    .speech-text.long { font-size: 18px; line-height: 1.55; }
+    .speech-tools { display: flex; align-items: center; gap: 8px; margin: -3px 0 10px; flex-wrap: wrap; }
+    .tts-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff8e8; border-radius: 999px; padding: 8px 13px; font-size: 12.5px; font-weight: 700; cursor: pointer; min-height: 36px; }
+    .tts-btn.playing { background: rgba(245, 193, 90, 0.25); border-color: var(--amber); color: var(--amber); }
+    .tts-msg { font-size: 11.5px; color: #c9d3e2; }
+
+    .mood-list { display: flex; flex-direction: column; gap: 10px; }
+    .mood-row { display: grid; grid-template-columns: 42px 1fr 44px; align-items: center; gap: 9px; }
+    .mood-name { font-size: 13px; font-weight: 800; color: #dbe5f2; }
+    .mood-track { height: 11px; background: rgba(255, 255, 255, 0.09); border-radius: 999px; overflow: hidden; }
+    .mood-fill { height: 100%; border-radius: 999px; transition: width 0.45s ease; }
+    .mood-val { text-align: right; font-weight: 800; font-size: 12.5px; color: var(--mint); font-variant-numeric: tabular-nums; }
+    .mood-row[data-mood="happiness"] .mood-fill { background: linear-gradient(90deg, #f5c15a, #fb923c); }
+    .mood-row[data-mood="excitement"] .mood-fill { background: linear-gradient(90deg, #f472b6, #f5c15a); }
+    .mood-row[data-mood="anxiety"] .mood-fill { background: linear-gradient(90deg, #818cf8, #7dd3fc); }
+    .mood-row[data-mood="discomfort"] .mood-fill { background: linear-gradient(90deg, #fb7185, #f97316); }
+
+    .body-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .body-chip { background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid #94a3b8; border-radius: 14px; padding: 10px 11px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .body-chip:last-child:nth-child(odd) { grid-column: span 2; }
+    .body-chip[data-signal="good"] { border-left-color: var(--ok); }
+    .body-chip[data-signal="caution"] { border-left-color: var(--amber); }
+    .body-chip[data-signal="alert"] { border-left-color: var(--danger); }
+    .body-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .body-part { font-size: 13.5px; font-weight: 900; }
+    .sig-badge { font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); color: #cbd5e1; white-space: nowrap; }
+    .body-chip[data-signal="good"] .sig-badge { background: var(--ok-soft); color: #a7f3d0; }
+    .body-chip[data-signal="caution"] .sig-badge { background: var(--amber-soft); color: #fde9bd; }
+    .body-chip[data-signal="alert"] .sig-badge { background: var(--danger-soft); color: #fecdd3; }
+    .body-state { font-size: 12.5px; color: #cbd5e1; line-height: 1.4; overflow-wrap: anywhere; }
+
+    .guides { display: flex; flex-direction: column; gap: 9px; padding: 13px; }
+    .guide-block { border-radius: 15px; padding: 11px 12px; border: 1px solid var(--border); background: var(--surface-2); }
+    .guide-head { font-size: 13.5px; font-weight: 900; margin-bottom: 6px; }
+    .guide-list { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: #e2e8f0; }
+    .guide-list li { margin-bottom: 4px; }
+    .guide-list li:last-child { margin-bottom: 0; }
+    .guide-block.do { border-color: rgba(52, 211, 153, 0.4); background: var(--ok-soft); }
+    .guide-block.do .guide-head { color: #a7f3d0; }
+    .guide-block.dont { border-color: rgba(251, 113, 133, 0.4); background: var(--danger-soft); }
+    .guide-block.dont .guide-head { color: #fecdd3; }
+    .guide-block.vet { border-color: rgba(125, 211, 252, 0.35); background: var(--sky-soft); }
+    .guide-block.vet .guide-head { color: #bae6fd; }
+    .guide-block.vet.urgent { border: 2px solid var(--danger); background: rgba(251, 113, 133, 0.22); box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.14); }
+    .guide-block.vet.urgent .guide-head { color: #ffe4e6; }
+    .settings-status { font-size: 12.5px; color: #cbd5e1; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -648,14 +716,14 @@
     </header>
 
     <div class="banner" id="inappBanner">
-      인앱 브라우저(카카오톡·인스타 등)에서는 실시간 카메라·마이크가 막힐 수 있어요. <strong>📷 지금 바로 찍어 통역</strong>은 바로 되고, 실시간 통역은 우측 상단 메뉴의 <strong>Safari / Chrome으로 열기</strong>를 눌러 주세요.
+      인앱 브라우저(카카오톡·인스타 등)에서는 실시간 카메라·마이크가 막힐 수 있어요. <strong>📷 사진 찍어 바로 통역</strong>은 바로 되고, 실시간 통역은 우측 상단 메뉴의 <strong>Safari / Chrome으로 열기</strong>를 눌러 주세요.
     </div>
 
     <!-- TAB 1: 동물 언어 통역 -->
     <section class="tab-panel active" id="tab-analyze">
       <div class="card hero-card">
-        <div class="hero-title">우리 아이 말을 <em>사람말</em>로 통역해 드려요</div>
-        <div class="hero-sub">사진 한 장 또는 3초 소리·몸짓으로 — 동물행동학·훈련사·수의학 자료를 근거로 신호를 읽고, 아이가 보호자에게 말하듯 통역합니다.</div>
+        <div class="hero-title">우리 아이 말을 <em>사람말</em>로 통역</div>
+        <div class="hero-sub">사진 한 장 · 3초 소리로 우리 아이 속마음을 바로 읽어요</div>
         <div class="grid-2">
           <button class="seg-btn active" data-species="dog" type="button">🐶 강아지</button>
           <button class="seg-btn" data-species="cat" type="button">🐱 고양이</button>
@@ -667,25 +735,38 @@
       </div>
 
       <div class="action-stack">
-        <button class="big-btn photo" id="photoCaptureBtn" type="button">
+        <button class="big-btn photo hero-cta" id="photoCaptureBtn" type="button">
           <span class="big-ico">📷</span>
-          <span class="big-txt"><strong>지금 바로 찍어 통역</strong><small>폰 카메라로 한 장 찍으면 바로 통역해요 · 권한 필요 없음</small></span>
+          <span class="big-txt"><strong>사진 찍어 바로 통역</strong><small>폰 카메라로 한 장 찍으면 3초 만에 통역</small></span>
         </button>
         <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;" />
 
-        <button class="big-btn live" id="liveBtn" type="button">
-          <span class="big-ico">🎙️</span>
-          <span class="big-txt"><strong id="liveBtnTitle">실시간 소리·몸짓 통역</strong><small id="liveBtnSub">3초 동안 소리와 몸짓을 듣고 바로 통역 · 멈추고 바로 통역도 가능</small></span>
-        </button>
-
-        <button class="big-btn gallery" id="uploadTriggerBtn" type="button">
-          <span class="big-ico">🎞️</span>
-          <span class="big-txt"><strong>영상·사진·소리 불러오기</strong><small>갤러리의 사진 · 영상 · 오디오 파일로 통역</small></span>
-        </button>
+        <div class="action-duo">
+          <button class="big-btn live compact" id="liveBtn" type="button">
+            <span class="big-ico">🎙️</span>
+            <span class="big-txt"><strong id="liveBtnTitle">3초 소리·몸짓</strong><small id="liveBtnSub">3초 듣고 바로 통역</small></span>
+          </button>
+          <button class="big-btn gallery compact" id="uploadTriggerBtn" type="button">
+            <span class="big-ico">🖼️</span>
+            <span class="big-txt"><strong>갤러리 불러오기</strong><small>사진·영상·소리</small></span>
+          </button>
+        </div>
         <input type="file" id="mediaUploadInput" accept="image/*,video/*,audio/*" style="display:none;" />
       </div>
 
-      <div class="status-line" id="statusLine">준비됐어요 · 📷 지금 바로 찍어 통역을 누르면 사진 한 장으로 바로 통역합니다.</div>
+      <div class="ctx-block">
+        <div class="ctx-title"><span>지금 상황은?</span><span class="ctx-now" id="ctxNow">일상</span></div>
+        <div class="chips ctx-chips" id="contextChips">
+          <button class="chip active" data-ctx="general" type="button">일상</button>
+          <button class="chip" data-ctx="food_time" type="button">간식·밥</button>
+          <button class="chip" data-ctx="walk_play" type="button">산책·놀이</button>
+          <button class="chip" data-ctx="sudden_vocal" type="button">짖음·울음</button>
+          <button class="chip" data-ctx="anxiety_hiding" type="button">불안·숨음</button>
+          <button class="chip" data-ctx="lethargic_pain" type="button">아픈 듯?</button>
+        </div>
+      </div>
+
+      <div class="status-line" id="statusLine">📷 사진 찍어 바로 통역을 누르면 사진 한 장으로 바로 통역해요.</div>
 
       <div class="perm-guide" id="permGuide" role="alert"></div>
 
@@ -713,26 +794,6 @@
         </div>
       </div>
 
-      <details class="card ctx-card" id="ctxDetails">
-        <summary>
-          <span>상황 힌트 추가 (선택) · <span id="ctxNow">일상 관찰</span></span>
-        </summary>
-        <div class="ctx-body">
-          <div class="chips" id="contextChips">
-            <button class="chip active" data-ctx="general" type="button">일상 관찰</button>
-            <button class="chip" data-ctx="food_time" type="button">밥·간식 시간</button>
-            <button class="chip" data-ctx="sudden_vocal" type="button">갑자기 욺·짖음</button>
-            <button class="chip" data-ctx="touch_handling" type="button">만짐·빗질 중</button>
-            <button class="chip" data-ctx="stranger_noise" type="button">택배·낯선 소리</button>
-            <button class="chip" data-ctx="lethargic_pain" type="button">기운 없음·아파 보임</button>
-          </div>
-          <div class="grid-2">
-            <button class="seg-btn active" data-mode="standard" type="button">일반 통역</button>
-            <button class="seg-btn" data-mode="deep" type="button">정밀·통증 우선</button>
-          </div>
-        </div>
-      </details>
-
       <div class="card" id="stripCard" style="display:none;">
         <div class="label-row">
           <span>통역에 사용한 장면</span>
@@ -747,7 +808,16 @@
             <span class="speech-label">💬 <span id="speechWho">우리 아이</span>의 통역</span>
             <span class="emotion-badge" id="emotionBadge">–</span>
           </div>
+          <div class="tone-tabs" id="toneTabs" role="tablist" aria-label="말투 선택">
+            <button class="tone-tab active" data-tone="cute" type="button" role="tab">귀여운 반말</button>
+            <button class="tone-tab" data-tone="savage" type="button" role="tab">시크한 댕냥체</button>
+            <button class="tone-tab" data-tone="vet" type="button" role="tab">수의사 브리핑</button>
+          </div>
           <p class="speech-text" id="humanTranslation">–</p>
+          <div class="speech-tools">
+            <button class="tts-btn" id="ttsBtn" type="button">🔊 음성으로 듣기</button>
+            <span class="tts-msg" id="ttsMsg"></span>
+          </div>
           <div class="speech-foot">
             <span><span id="resState">–</span> · 확신도 <span id="resConfInline">0%</span></span>
             <span id="resPatternId"></span>
@@ -755,6 +825,31 @@
         </div>
 
         <div class="alert-box" id="painAlertBox"></div>
+
+        <div class="card" id="moodCard">
+          <div class="label-row"><span>💛 감정 에너지 게이지</span><span id="moodSummary"></span></div>
+          <div class="mood-list" id="moodList"></div>
+        </div>
+
+        <div class="card" id="bodyCard">
+          <div class="label-row"><span>🐾 5부위 바디랭귀지 해독</span><span style="font-size:10.5px;">안정·보통·주의·경계</span></div>
+          <div class="body-grid" id="bodyGrid"></div>
+        </div>
+
+        <div class="card guides" id="guideCard">
+          <div class="guide-block do">
+            <div class="guide-head">✅ 지금 해 줄 것</div>
+            <ul class="guide-list" id="doList"></ul>
+          </div>
+          <div class="guide-block dont">
+            <div class="guide-head">🚫 절대 금지</div>
+            <ul class="guide-list" id="dontList"></ul>
+          </div>
+          <div class="guide-block vet" id="vetBlock">
+            <div class="guide-head">🏥 이 증상이면 병원</div>
+            <ul class="guide-list" id="vetRedFlags"></ul>
+          </div>
+        </div>
 
         <div class="card">
           <div class="label-row"><span>👀 몸짓·소리에서 읽은 근거</span></div>
@@ -772,7 +867,7 @@
           <div class="expert-basis" id="expertBasis"></div>
           <ul class="guide-ul" id="guideUl"></ul>
           <div class="share-row">
-            <button class="sub-btn gold" id="shareCardBtn" type="button">9:16 결과 카드 저장·공유</button>
+            <button class="sub-btn gold" id="shareCardBtn" type="button">결과 카드 저장·공유</button>
             <button class="sub-btn" id="goVetReportBtn" type="button">7일 수의사 리포트</button>
           </div>
           <div class="disclaimer" id="resDisclaimer"></div>
@@ -900,7 +995,11 @@
   </dialog>
 
   <dialog id="settingsModal">
-    <h3 style="margin:0 0 12px; font-size:17px;">API 연동 · 연결 테스트 · 백업</h3>
+    <h3 style="margin:0 0 12px; font-size:17px;">설정 · 연결 상태 · 백업</h3>
+    <div class="field">
+      <label>연결 상태</label>
+      <div class="settings-status" id="settingsStatusInfo">연결 확인 중...</div>
+    </div>
     <div class="field">
       <label>Cloudflare Worker 주소 (끝에 /api/analyze 포함 또는 기본 도메인)</label>
       <input id="workerUrlInput" placeholder="https://pet-sense-api.내계정.workers.dev" />
@@ -908,6 +1007,13 @@
     <div class="field">
       <button class="btn-sm" id="testConnBtn" type="button" style="width:100%;">⚡ Worker 연결 및 API 키 상태 테스트</button>
       <div id="connTestMsg" style="font-size:12.5px; color:var(--mint); margin-top:6px; min-height:16px;"></div>
+    </div>
+    <div class="field">
+      <label>통역 모드</label>
+      <div class="grid-2">
+        <button class="seg-btn active" data-mode="standard" type="button">일반 통역</button>
+        <button class="seg-btn" data-mode="deep" type="button">정밀·통증 우선</button>
+      </div>
     </div>
     <div class="field">
       <label>사투리 사전 JSON 백업·복원 (iOS Safari 7일 삭제 대비)</label>
@@ -937,12 +1043,14 @@
     const $ = (id) => document.getElementById(id);
     const TIME_LABELS = { dawn: "새벽", morning: "오전", afternoon: "오후", night: "밤" };
     const CTX_LABELS = {
-      general: "일상 관찰",
-      food_time: "밥·간식 시간",
-      sudden_vocal: "갑자기 욺·짖음",
+      general: "일상",
+      food_time: "간식·밥",
+      walk_play: "산책·놀이",
+      sudden_vocal: "짖음·울음",
+      anxiety_hiding: "불안·숨음",
+      lethargic_pain: "아픈 듯?",
       touch_handling: "만짐·빗질 중",
-      stranger_noise: "택배·낯선 소리",
-      lethargic_pain: "기운 없음·아파 보임"
+      stranger_noise: "택배·낯선 소리"
     };
     const ZERO_METRICS = { medianPitchHz: 0, maxDb: -60, burstCount: 0, avgBurstSec: 0 };
 
@@ -982,7 +1090,10 @@
       busy: false,
       lastResult: null,
       lastMetrics: null,
-      lastThumb: null
+      lastThumb: null,
+      tone: "cute",
+      toneVariants: { cute: "", savage: "", vet: "" },
+      ttsPlaying: false
     };
 
     /********************************************************************
@@ -1426,9 +1537,9 @@
           <span class="perm-ico">🔒</span>
           <div style="flex:1; min-width:0;">
             <strong>인앱 브라우저/권한 제한 상태예요</strong>
-            <p>${escHtml(detail)} 아래 <b>📷 지금 바로 찍어 통역</b>이나 <b>Safari에서 열기</b>를 이용해 주세요.</p>
+            <p>${escHtml(detail)} 아래 <b>📷 사진 찍어 바로 통역</b>이나 <b>Safari에서 열기</b>를 이용해 주세요.</p>
             <div class="perm-actions">
-              <button class="sub-btn gold" id="permPhotoBtn" type="button">📷 지금 바로 찍어 통역</button>
+              <button class="sub-btn gold" id="permPhotoBtn" type="button">📷 사진 찍어 바로 통역</button>
               <a class="sub-btn" id="permSafariLink" href="${APP_URL}" target="_blank" rel="noopener">🧭 Safari에서 열기</a>
             </div>
             <small>사진 촬영 통역은 카메라 권한 없이 폰 기본 카메라 앱으로 바로 열려요.</small>
@@ -1436,7 +1547,7 @@
         </div>`;
       $("permGuide").classList.add("show");
       $("permPhotoBtn").addEventListener("click", () => $("photoInput").click());
-      $("statusLine").textContent = "사진으로 바로 통역할 수 있어요 — 📷 지금 바로 찍어 통역을 눌러 주세요.";
+      $("statusLine").textContent = "사진으로 바로 통역할 수 있어요 — 📷 사진 찍어 바로 통역을 눌러 주세요.";
       try { $("permGuide").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
       console.warn("[PET-SENSE] live camera unavailable:", kind);
     }
@@ -1523,7 +1634,7 @@
       live.inBurst = false;
       $("liveStage").classList.remove("show");
       $("ringOverlay").classList.remove("show");
-      $("liveBtnTitle").textContent = "실시간 소리·몸짓 통역";
+      $("liveBtnTitle").textContent = "3초 소리·몸짓";
       $("captureBtn").textContent = "⏹ 지금 멈추고 통역";
     }
 
@@ -1552,7 +1663,7 @@
       live.maxDb = -60; live.inBurst = false; live.bStart = 0; live.recorder = null;
 
       $("liveStage").classList.add("show");
-      $("liveBtnTitle").textContent = "실시간 통역 중... 3초";
+      $("liveBtnTitle").textContent = "듣는 중... 3초";
       $("captureBtn").textContent = "⏹ 지금 멈추고 통역";
       $("countdownNum").textContent = "3.0";
       $("statusLine").textContent = "카메라·마이크 권한을 요청 중입니다...";
@@ -1680,12 +1791,12 @@
         const meanLum = lums.reduce((a, b) => a + b, 0) / Math.max(lums.length, 1);
         if (!frames.length) {
           state.busy = false; toggleActionLock(false);
-          $("statusLine").textContent = "카메라 화면을 받지 못했어요. 잠시 후 다시 시도하거나 📷 지금 바로 찍어 통역을 이용해 주세요.";
+          $("statusLine").textContent = "카메라 화면을 받지 못했어요. 잠시 후 다시 시도하거나 📷 사진 찍어 바로 통역을 이용해 주세요.";
           return;
         }
         if (meanLum < 12) {
           state.busy = false; toggleActionLock(false);
-          $("statusLine").textContent = "화면이 너무 어두워요. 밝은 곳에서 다시 시도하거나 📷 지금 바로 찍어 통역을 이용해 주세요.";
+          $("statusLine").textContent = "화면이 너무 어두워요. 밝은 곳에서 다시 시도하거나 📷 사진 찍어 바로 통역을 이용해 주세요.";
           return;
         }
 
@@ -1948,7 +2059,7 @@
           ? `데모 통역 완료 · Worker 연결 실패(${failureNotice}) — ⚙ 설정에서 Worker 주소를 확인하세요.`
           : "데모 통역 완료 · ⚙ 설정에 Cloudflare Worker 주소를 넣으면 실전 AI 통역으로 전환됩니다.";
       } else {
-        $("statusLine").textContent = `통역 완료 (${result._meta?.model || "AI"} · 오늘 남은 횟수 ${result._meta?.remainingToday ?? "-"}회)`;
+        $("statusLine").textContent = `통역 완료 · 오늘 남은 횟수 ${result._meta?.remainingToday ?? "-"}회`;
       }
     }
 
@@ -1995,8 +2106,36 @@
         },
         actionGuide: [
           "현재 결과는 Worker 연결 전 UI·사투리·공유카드 테스트용 데모 통역입니다.",
-          "하단 원탭 피드백을 2회 이상 눌러 사투리 승격, 9:16 결과 카드, 7일 수의사 리포트를 바로 테스트해 보세요."
+          "하단 원탭 피드백을 2회 이상 눌러 사투리 승격, 결과 카드, 7일 수의사 리포트를 바로 테스트해 보세요."
         ],
+        toneVariants: {
+          cute: humanTranslation,
+          savage: pain
+            ? (isCat ? "집사야, 지금 몸이 불편해서 웅크리고 있다. 빨리 살펴봐라." : "집사야, 지금 불편해서 기운이 없다. 눈치 좀 챙겨라.")
+            : (isCat ? "집사야, 불렀으면 대답해야지. 지금 나 좀 봐라." : "집사야, 눈치 챙겨라. 나 지금 할 말 있어서 불렀다."),
+          vet: pain
+            ? "보호자님, 안면 긴장과 웅크린 자세가 관찰되어 통증·불편 가능성을 배제할 수 없습니다. 식욕·배변 상태를 확인하고 수의사 상담을 권장합니다."
+            : "보호자님, 관찰된 신호는 요구·탐색 반응에 가깝습니다. 환경을 편안하게 유지하며 반응을 지켜봐 주세요."
+        },
+        moodScores: pain
+          ? { happiness: 25, excitement: 15, anxiety: 55, discomfort: 85 }
+          : (burst > 0 ? { happiness: 70, excitement: 75, anxiety: 20, discomfort: 10 } : { happiness: 60, excitement: 35, anxiety: 25, discomfort: 10 }),
+        bodyParts: [
+          { part: "귀", state: pain ? "옆으로 벌어짐" : "앞쪽 집중", signal: pain ? "caution" : "good" },
+          { part: "눈·동공", state: pain ? "눈 가늘어짐" : "또렷함", signal: pain ? "alert" : "good" },
+          { part: "입·수염", state: "직접 확인 필요", signal: "neutral" },
+          { part: "꼬리", state: "중립", signal: "neutral" },
+          { part: "자세", state: pain ? "웅크림" : "대기 자세", signal: pain ? "alert" : "neutral" }
+        ],
+        doList: pain
+          ? ["조용한 곳에서 편히 쉬게 해 주세요", "식욕·배변을 메모해 수의사에게 보여 주세요"]
+          : ["편히 쉴 수 있는 공간을 만들어 주세요", "평소와 다른 식욕·배변·활동량을 확인해 주세요"],
+        dontList: pain
+          ? ["통증 부위를 누르거나 산책을 강제하지 마세요", "임의로 약을 먹이지 마세요"]
+          : (isCat ? ["혼내거나 큰 소리로 쫓지 마세요", "얼굴·배를 억지로 만지지 마세요"] : ["혼내거나 소리치지 마세요", "강제로 만지거나 안지 마세요"]),
+        vetRedFlags: pain
+          ? ["호흡 곤란·경직·쓰러짐이 보이면 즉시 응급 병원에 가세요", "24시간 이상 식사·배변을 못 하면 병원 진료를 권장합니다"]
+          : ["식욕 저하·구토·설사·무기력이 24시간 이상 이어지면 병원 진료를 권장합니다"],
         disclaimer: "본 결과는 AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다."
       };
     }
@@ -2022,13 +2161,150 @@
       return SCORE_KO[key] || raw;
     }
 
+    const TONE_LABELS = { cute: "귀여운 반말", savage: "시크한 댕냥체", vet: "수의사 브리핑" };
+    const TONE_TTS = { cute: { rate: 1.08, pitch: 1.4 }, savage: { rate: 1.0, pitch: 0.8 }, vet: { rate: 0.98, pitch: 1.0 } };
+    const MOOD_META = [
+      { key: "happiness", label: "행복" },
+      { key: "excitement", label: "흥분" },
+      { key: "anxiety", label: "불안" },
+      { key: "discomfort", label: "불편" }
+    ];
+    const SIGNAL_META = { good: "안정", neutral: "보통", caution: "주의", alert: "경계" };
+    const BODY_PARTS = ["귀", "눈·동공", "입·수염", "꼬리", "자세"];
+
+    function ensureToneVariants(res, petName) {
+      const tv = res.toneVariants && typeof res.toneVariants === "object" ? res.toneVariants : {};
+      const hv = String(res.humanTranslation || defaultTranslation(res, petName)).trim();
+      const emoji = state.species === "cat" ? "🐱" : "🐶";
+      return {
+        cute: String(tv.cute || "").trim() || hv,
+        savage: String(tv.savage || "").trim() || `집사야, 눈치 챙겨라. 지금 내 상태는 "${res.emotionTag || "통역 완료"}"라고.`,
+        vet: String(tv.vet || "").trim() || `보호자님, ${res.emotionTag || res.primaryState || "현재 상태"}로 관찰됩니다. ${res.expertBasis || ""}`.trim() || hv
+      };
+    }
+
+    function ensureMoodScores(res) {
+      const src = res.moodScores && typeof res.moodScores === "object" ? res.moodScores : {};
+      const h = { happiness: 55, excitement: 40, anxiety: 25, discomfort: 15 };
+      if (res.painAlertLevel === "high") { h.happiness = 20; h.excitement = 15; h.anxiety = 55; h.discomfort = 85; }
+      else if (res.painAlertLevel === "medium") { h.happiness = 40; h.excitement = 25; h.anxiety = 45; h.discomfort = 60; }
+      const out = {};
+      MOOD_META.forEach((m) => {
+        const n = Number(src[m.key]);
+        out[m.key] = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : h[m.key];
+      });
+      return out;
+    }
+
+    function bodySignalOf(text) {
+      const t = String(text || "");
+      if (/통증|고통|경직|납작|웅크|공포|방어|위협|떨림|확대|말림|감춤|뒤로|비정상|부풂|과확대/.test(t)) return "alert";
+      if (/긴장|경계|스트레스|예민|민감|주의|산만|불편|다소|약간/.test(t)) return "caution";
+      if (/이완|안정|편안|정상|부드|앞쪽|또렷|신뢰|애정|유연|들림|흔들림|반가움/.test(t)) return "good";
+      return "neutral";
+    }
+
+    function ensureBodyParts(res) {
+      const raw = Array.isArray(res.bodyParts) ? res.bodyParts : [];
+      const ind = res.indicators || {};
+      const unreadable = res.status === "unreadable";
+      const fallback = [
+        ind.ears?.score || "",
+        ind.eyes?.score || "",
+        "",
+        ind.tail?.score || "",
+        ind.posture?.score || ""
+      ];
+      const clean = (s) => String(s || "").replace(/\s+/g, "");
+      return BODY_PARTS.map((part, idx) => {
+        let src = raw.find((p) => p && typeof p === "object" && clean(p.part) === clean(part));
+        if (!src && raw[idx] && typeof raw[idx] === "object") src = raw[idx];
+        if (!src) src = {};
+        let state = String(src.state || "").trim();
+        let signal = ["good", "neutral", "caution", "alert"].includes(src.signal) ? src.signal : bodySignalOf(state);
+        if (!state) {
+          const fb = fallback[idx];
+          if (!unreadable && idx !== 2 && fb && !/관찰\s*불가|안\s*보임|미포함|무음|unknown/i.test(fb)) {
+            state = fb;
+            signal = bodySignalOf(fb);
+          } else {
+            state = "직접 확인 필요";
+            signal = "neutral";
+          }
+        }
+        if (/관찰\s*불가|안\s*보임|미포함|무음|unknown/i.test(state) || unreadable) { state = "직접 확인 필요"; signal = "neutral"; }
+        return { part, state: state.slice(0, 80), signal };
+      });
+    }
+
+    function ensureStringList(v, fallback, max) {
+      const arr = Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter((x) => x.length >= 2) : [];
+      for (const f of fallback || []) { if (arr.length >= max) break; if (f && !arr.includes(f)) arr.push(f); }
+      return arr.slice(0, max);
+    }
+
+    function applyTone(tone) {
+      const t = ["cute", "savage", "vet"].includes(tone) ? tone : "cute";
+      state.tone = t;
+      const text = String(state.toneVariants?.[t] || state.toneVariants?.cute || "");
+      const el = $("humanTranslation");
+      el.textContent = `“${text}”`;
+      el.classList.toggle("long", text.length > 85);
+      document.querySelectorAll("#toneTabs .tone-tab").forEach((b) => {
+        const active = b.dataset.tone === t;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      $("ttsMsg").textContent = "";
+      if (state.ttsPlaying && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (_) {} state.ttsPlaying = false; $("ttsBtn").classList.remove("playing"); $("ttsBtn").textContent = "🔊 음성으로 듣기"; }
+    }
+
+    function speakCurrentTranslation() {
+      const synth = window.speechSynthesis;
+      const msg = $("ttsMsg");
+      const btn = $("ttsBtn");
+      const resetBtn = () => { state.ttsPlaying = false; btn.classList.remove("playing"); btn.textContent = "🔊 음성으로 듣기"; };
+      if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+        msg.textContent = "이 브라우저는 음성 듣기를 지원하지 않아요.";
+        return;
+      }
+      if (state.ttsPlaying) {
+        try { synth.cancel(); } catch (_) {}
+        resetBtn();
+        msg.textContent = "";
+        return;
+      }
+      const text = String(state.toneVariants?.[state.tone] || "").replace(/^["“]|["”]$/g, "").trim();
+      if (!text) { msg.textContent = "읽을 통역이 아직 없어요."; return; }
+      try { synth.cancel(); } catch (_) {}
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        const cfg = TONE_TTS[state.tone] || TONE_TTS.cute;
+        u.lang = "ko-KR";
+        u.rate = cfg.rate;
+        u.pitch = cfg.pitch;
+        const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+        const koVoice = voices.find((v) => /^ko(-|_)?(KR|kr)/.test(v.lang)) || voices.find((v) => /^ko/i.test(v.lang));
+        if (koVoice) u.voice = koVoice;
+        u.onend = () => { resetBtn(); msg.textContent = ""; };
+        u.onerror = () => { resetBtn(); msg.textContent = "이 환경에서는 음성 재생이 막혀 있어요."; };
+        synth.speak(u);
+        state.ttsPlaying = true;
+        btn.classList.add("playing");
+        btn.textContent = "⏹ 읽는 중";
+        msg.textContent = `${TONE_LABELS[state.tone]} 말투로 읽는 중…`;
+      } catch (_) {
+        resetBtn();
+        msg.textContent = "이 환경에서는 음성 재생이 막혀 있어요.";
+      }
+    }
+
     function renderReport(res, metrics) {
       $("reportArea").classList.add("show");
       const petName = state.petName || (state.species === "cat" ? "우리 고양이" : "우리 강아지");
       const unreadable = res.status === "unreadable";
 
       $("speechWho").textContent = petName;
-      $("humanTranslation").textContent = `“${res.humanTranslation || defaultTranslation(res, petName)}”`;
       $("emotionBadge").textContent = res.emotionTag || (unreadable ? "다시 촬영 필요" : "통역 완료");
       $("resState").textContent = unreadable ? "판독 보류 · 다시 촬영 권장" : (res.primaryState || "-");
       $("resConf").textContent = `확신도 ${res.confidence ?? 0}%`;
@@ -2037,6 +2313,10 @@
       $("mPitch").textContent = `${metrics.medianPitchHz || 0} Hz`;
       $("mBurst").textContent = `${metrics.burstCount || 0} 회`;
       $("mDur").textContent = `${metrics.avgBurstSec || 0} 초`;
+
+      // 3가지 말투 (추가 API 호출 0회 — 즉시 교체)
+      state.toneVariants = ensureToneVariants(res, petName);
+      applyTone(res.painAlertLevel === "high" ? "vet" : "cute");
 
       const alertBox = $("painAlertBox");
       if (res.painAlertLevel === "high" || res.painAlertLevel === "medium") {
@@ -2049,6 +2329,50 @@
         alertBox.classList.remove("show");
         alertBox.dataset.level = "";
       }
+
+      // 감정 에너지 게이지
+      const mood = ensureMoodScores(res);
+      $("moodList").innerHTML = MOOD_META.map((m) => {
+        const v = mood[m.key];
+        return `<div class="mood-row" data-mood="${m.key}">
+          <span class="mood-name">${m.label}</span>
+          <div class="mood-track"><div class="mood-fill" style="width:${v}%"></div></div>
+          <span class="mood-val">${v}%</span>
+        </div>`;
+      }).join("");
+      const topMood = MOOD_META.reduce((a, b) => (mood[b.key] > mood[a.key] ? b : a), MOOD_META[0]);
+      $("moodSummary").textContent = mood[topMood.key] >= 50 ? `가장 높은 감정: ${topMood.label}` : "";
+
+      // 5부위 바디랭귀지 해독
+      const parts = ensureBodyParts(res);
+      $("bodyGrid").innerHTML = parts.map((p) => `<div class="body-chip" data-signal="${p.signal}">
+          <div class="body-top"><span class="body-part">${escHtml(p.part)}</span><span class="sig-badge">${SIGNAL_META[p.signal] || "보통"}</span></div>
+          <div class="body-state">${escHtml(p.state)}</div>
+        </div>`).join("");
+
+      // 3단 실전 가이드
+      const guide = Array.isArray(res.actionGuide) ? res.actionGuide : [];
+      const doFb = [
+        ...guide,
+        ...(res.painAlertLevel === "high"
+          ? ["아이를 조용하고 따뜻한 곳에 편히 눕혀 지켜봐 주세요", "식욕·배변·활동량을 메모해 수의사에게 보여 주세요"]
+          : ["평소와 다른 식욕·배변·활동량이 있는지 한 번 살펴봐 주세요"])
+      ];
+      const dontFb = res.painAlertLevel === "high"
+        ? ["통증 부위를 누르거나 산책·운동을 강제하지 마세요", "임의로 약을 먹이지 말고 진료 전에는 상태만 메모해 주세요"]
+        : state.species === "cat"
+          ? ["혼내거나 큰 소리로 쫓지 마세요", "얼굴·배를 억지로 만지거나 강제로 안지 마세요"]
+          : ["혼내거나 소리치지 마세요", "강제로 만지거나 안으려 하지 마세요"];
+      const vetFb = res.painAlertLevel === "high"
+        ? ["호흡 곤란·경직·쓰러짐·의식 저하가 보이면 즉시 응급 병원에 가세요", "24시간 이상 식사·배변을 못 하거나 구토·혈변이 있으면 병원 진료를 권장합니다"]
+        : ["식욕 저하·구토·설사·무기력이 24시간 이상 이어지면 병원 진료를 권장합니다"];
+      const doList = ensureStringList(res.doList, doFb, 3);
+      const dontList = ensureStringList(res.dontList, dontFb, 2);
+      const vetRedFlags = ensureStringList(res.vetRedFlags, vetFb, 2);
+      $("doList").innerHTML = doList.map((t) => `<li>${escHtml(t)}</li>`).join("");
+      $("dontList").innerHTML = dontList.map((t) => `<li>${escHtml(t)}</li>`).join("");
+      $("vetRedFlags").innerHTML = vetRedFlags.map((t) => `<li>${escHtml(t)}</li>`).join("");
+      $("vetBlock").classList.toggle("urgent", res.painAlertLevel === "high");
 
       const dTag = $("dialectTag");
       if (res.dialectApplied && res.dialectReason) {
@@ -2118,6 +2442,11 @@
       const pet = await getPetProfile(activePetId());
       const res = state.lastResult;
       const metrics = state.lastMetrics || ZERO_METRICS;
+      const tone = state.tone || "cute";
+      const toneText = String(state.toneVariants?.[tone] || res.humanTranslation || defaultTranslation(res, pet.name));
+      const mood = ensureMoodScores(res);
+      const parts = ensureBodyParts(res);
+      const speciesLabel = state.species === "cat" ? "고양이" : "강아지";
 
       const W = 1080, H = 1920;
       const canvas = document.createElement("canvas");
@@ -2134,18 +2463,25 @@
       ctx.lineWidth = 4;
       ctx.strokeRect(48, 48, W - 96, H - 96);
 
+      // 상단: 브랜드 · 아이 이름·종 · 날짜
       ctx.fillStyle = "#f5c15a";
       ctx.font = "bold 42px -apple-system, sans-serif";
-      ctx.fillText("PET-SENSE · 동물 언어 통역기", 90, 128);
+      ctx.fillText("PET-SENSE · 동물 언어 통역기", 90, 122);
+      ctx.fillStyle = "#f4f7fb";
+      ctx.font = "bold 30px -apple-system, sans-serif";
+      ctx.fillText(`${pet.name || "우리 아이"} · ${speciesLabel}${pet.breed ? " · " + pet.breed : ""}`.slice(0, 30), 90, 170);
+      ctx.textAlign = "right";
       ctx.fillStyle = "#9aa8bd";
-      ctx.font = "28px -apple-system, sans-serif";
-      ctx.fillText(`${pet.name}${pet.breed ? " · " + pet.breed : ""}  |  ${new Date().toLocaleDateString("ko-KR")}`, 90, 176);
+      ctx.font = "26px -apple-system, sans-serif";
+      ctx.fillText(new Date().toLocaleDateString("ko-KR"), W - 90, 170);
+      ctx.textAlign = "left";
 
+      // 사진
       if (state.lastThumb) {
         const img = new Image();
         await new Promise((r) => { img.onload = r; img.onerror = r; img.src = state.lastThumb; });
         if (img.width) {
-          const boxX = 90, boxY = 220, boxW = W - 180, boxH = 540;
+          const boxX = 90, boxY = 196, boxW = W - 180, boxH = 420;
           ctx.save();
           drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
           ctx.clip();
@@ -2156,8 +2492,8 @@
         }
       }
 
-      // 말풍선
-      drawRoundedRect(ctx, 90, 800, W - 180, 250, 36);
+      // 말풍선 — 현재 선택된 말투 반영
+      drawRoundedRect(ctx, 90, 640, W - 180, 270, 36);
       ctx.fillStyle = "rgba(245, 193, 90, 0.16)";
       ctx.fill();
       ctx.strokeStyle = "rgba(245, 193, 90, 0.7)";
@@ -2165,47 +2501,105 @@
       ctx.stroke();
 
       ctx.fillStyle = "#f5c15a";
-      ctx.font = "bold 28px -apple-system, sans-serif";
-      const tag = res.emotionTag ? `통역 · ${res.emotionTag}` : "통역";
-      ctx.fillText(tag.slice(0, 30), 126, 858);
+      ctx.font = "bold 26px -apple-system, sans-serif";
+      ctx.fillText((res.emotionTag ? `통역 · ${res.emotionTag}` : "통역").slice(0, 34), 126, 694);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#c9d3e2";
+      ctx.font = "bold 24px -apple-system, sans-serif";
+      ctx.fillText(TONE_LABELS[tone] || "", W - 126, 694);
+      ctx.textAlign = "left";
 
       ctx.fillStyle = "#fff8e8";
-      ctx.font = "bold 42px -apple-system, sans-serif";
-      wrapCanvasText(ctx, `“${res.humanTranslation || defaultTranslation(res, pet.name)}”`, 126, 918, W - 252, 54, 3);
+      const tlen = toneText.length;
+      const fs = tlen > 110 ? 34 : tlen > 70 ? 38 : 42;
+      ctx.font = `bold ${fs}px -apple-system, sans-serif`;
+      wrapCanvasText(ctx, `“${toneText}”`, 126, 752, W - 252, Math.round(fs * 1.32), 4);
 
+      // 4대 감정 미니 바 (2x2)
       ctx.fillStyle = "#5eead4";
-      ctx.font = "bold 30px -apple-system, sans-serif";
-      ctx.fillText(`확신도 ${res.confidence ?? 0}%  ·  소리 ${metrics.medianPitchHz || 0}Hz  ·  발성 ${metrics.burstCount || 0}회`, 90, 1100);
-
-      const keys = [["ears", "귀"], ["eyes", "눈"], ["tail", "꼬리"], ["posture", "자세"], ["vocal", "소리"]];
-      let curY = 1136;
-      keys.forEach(([k, label]) => {
-        const it = res.indicators?.[k] || { score: "-", note: "-" };
-        drawRoundedRect(ctx, 90, curY, W - 180, 86, 18);
-        ctx.fillStyle = "rgba(255,255,255,0.06)";
+      ctx.font = "bold 24px -apple-system, sans-serif";
+      ctx.fillText("감정 에너지", 90, 946);
+      const moodColors = { happiness: "#f5c15a", excitement: "#f472b6", anxiety: "#7dd3fc", discomfort: "#fb7185" };
+      MOOD_META.forEach((m, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = 90 + col * 460;
+        const y = 1004 + row * 62;
+        const v = mood[m.key];
+        ctx.fillStyle = "#dbe5f2";
+        ctx.font = "bold 24px -apple-system, sans-serif";
+        ctx.fillText(m.label, x, y);
+        drawRoundedRect(ctx, x + 78, y - 19, 260, 18, 9);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
         ctx.fill();
-        ctx.fillStyle = "#f5c15a";
-        ctx.font = "bold 26px -apple-system, sans-serif";
-        ctx.fillText(`${label} · ${koScore(it.score).slice(0, 22)}`, 118, curY + 36);
-        ctx.fillStyle = "#cbd5e1";
-        ctx.font = "22px -apple-system, sans-serif";
-        ctx.fillText(String(it.note || "").slice(0, 46), 118, curY + 70);
-        curY += 96;
+        if (v > 0) {
+          drawRoundedRect(ctx, x + 78, y - 19, Math.max(18, 260 * v / 100), 18, 9);
+          ctx.fillStyle = moodColors[m.key];
+          ctx.fill();
+        }
+        ctx.fillStyle = "#5eead4";
+        ctx.font = "bold 22px -apple-system, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(`${v}%`, x + 440, y);
+        ctx.textAlign = "left";
       });
 
+      // 5부위 요약 배지
       ctx.fillStyle = "#5eead4";
-      ctx.font = "bold 27px -apple-system, sans-serif";
-      ctx.fillText("훈련사·수의사 맞춤 한마디", 90, 1650);
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "25px -apple-system, sans-serif";
-      wrapCanvasText(ctx, res.actionGuide?.[0] || "", 90, 1692, W - 180, 34, 2);
+      ctx.font = "bold 24px -apple-system, sans-serif";
+      ctx.fillText("5부위 바디랭귀지", 90, 1146);
+      const sigColors = { good: "#34d399", neutral: "#94a3b8", caution: "#f5c15a", alert: "#fb7185" };
+      const chipW = 172, chipGap = 10, chipY = 1164, chipH = 128;
+      parts.forEach((p, i) => {
+        const x = 90 + i * (chipW + chipGap);
+        drawRoundedRect(ctx, x, chipY, chipW, chipH, 20);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+        ctx.fill();
+        ctx.fillStyle = sigColors[p.signal] || "#94a3b8";
+        drawRoundedRect(ctx, x, chipY, 8, chipH, 4);
+        ctx.fill();
+        ctx.fillStyle = "#f4f7fb";
+        ctx.font = "bold 24px -apple-system, sans-serif";
+        ctx.fillText(p.part, x + 20, chipY + 38);
+        ctx.fillStyle = sigColors[p.signal] || "#94a3b8";
+        ctx.font = "bold 18px -apple-system, sans-serif";
+        ctx.fillText(SIGNAL_META[p.signal] || "보통", x + 20, chipY + 64);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "20px -apple-system, sans-serif";
+        wrapCanvasText(ctx, p.state, x + 20, chipY + 94, chipW - 30, 24, 2);
+      });
 
+      // 3단 실전 가이드 핵심 한 줄씩
+      const doList = ensureStringList(res.doList, res.actionGuide || [], 1);
+      const dontList = ensureStringList(res.dontList, [], 1);
+      const vetList = ensureStringList(res.vetRedFlags, [], 1);
+      const guideRows = [
+        ["✅ 지금 해 줄 것", doList[0], "#a7f3d0"],
+        ["🚫 절대 금지", dontList[0], "#fecdd3"],
+        ["🏥 병원 신호", vetList[0], "#bae6fd"]
+      ];
+      let gy = 1340;
+      for (const [label, text, color] of guideRows) {
+        if (!text) continue;
+        ctx.fillStyle = color;
+        ctx.font = "bold 22px -apple-system, sans-serif";
+        ctx.fillText(label, 90, gy);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "22px -apple-system, sans-serif";
+        wrapCanvasText(ctx, text, 330, gy, W - 420, 29, 2);
+        gy += 68;
+      }
+
+      // 근거 1~2줄
       if (res.expertBasis) {
         ctx.fillStyle = "#9aa8bd";
         ctx.font = "22px -apple-system, sans-serif";
-        wrapCanvasText(ctx, `근거: ${res.expertBasis}`, 90, 1776, W - 180, 30, 2);
+        wrapCanvasText(ctx, `근거: ${res.expertBasis}`, 90, Math.max(gy + 14, 1580), W - 180, 30, 3);
       }
 
+      ctx.fillStyle = "#5eead4";
+      ctx.font = "bold 24px -apple-system, sans-serif";
+      ctx.fillText(`확신도 ${res.confidence ?? 0}%  ·  소리 ${metrics.medianPitchHz || 0}Hz  ·  발성 ${metrics.burstCount || 0}회`, 90, 1806);
       ctx.fillStyle = "#64748b";
       ctx.font = "20px -apple-system, sans-serif";
       ctx.fillText(res.disclaimer || "AI 행동 관찰 추정치이며 수의학적 진단이 아닙니다.", 90, 1852);
@@ -2234,26 +2628,34 @@
     function paintConnStatus() {
       const dot = $("connDot");
       const label = $("connLabel");
+      const info = $("settingsStatusInfo");
+      const d = workerHealth.detail || {};
+      const model = d.models?.standard || "";
+      const version = d.rulebookVersion ? ` · 룰북 ${d.rulebookVersion}` : "";
       if (!state.workerUrl) {
         dot.classList.remove("live");
-        label.textContent = "로컬 데모 모드 (⚙에서 Worker 연결)";
+        label.textContent = "로컬 데모 모드";
+        if (info) info.textContent = "Worker 주소가 비어 있어 데모 통역으로 동작합니다. ⚙ 설정에서 Worker를 연결하세요.";
         return;
       }
       if (!workerHealth.checked) {
         dot.classList.remove("live");
-        label.textContent = "Worker 연결 확인 중...";
+        label.textContent = "연결 확인 중...";
+        if (info) info.textContent = "연결 확인 중...";
         return;
       }
       if (workerHealth.ok && workerHealth.hasKey) {
         dot.classList.add("live");
-        const m = workerHealth.detail?.models?.standard;
-        label.textContent = m ? `AI 통역 연결됨 (${m})` : "AI 통역 연결됨";
+        label.textContent = "AI 통역 준비됨";
+        if (info) info.textContent = `✓ AI 통역 준비됨${model ? ` · 모델 ${model}` : ""}${version} · 스키마 v${d.schemaVersion || "-"}`;
       } else if (workerHealth.ok) {
         dot.classList.remove("live");
-        label.textContent = "Worker 연결됨 · GEMINI_API_KEY 미설정";
+        label.textContent = "연결됨 · 키 미설정";
+        if (info) info.textContent = "Worker는 연결됐지만 GEMINI_API_KEY 환경변수가 비어 있습니다.";
       } else {
         dot.classList.remove("live");
-        label.textContent = "Worker 미연결 · 로컬 데모 모드로 작동";
+        label.textContent = "연결 안 됨 · 데모 모드";
+        if (info) info.textContent = `✕ Worker에 연결하지 못해 데모 통역으로 동작합니다. (${d && typeof d === "string" ? d : (d.detail || "연결 실패")})`;
       }
     }
 
@@ -2275,7 +2677,7 @@
           if (r.ok && d && d.ok) {
             next = { checked: true, ok: true, hasKey: Boolean(d.hasGeminiKey), detail: d };
           } else {
-            next.detail = `HTTP ${r.status}`;
+            next = { checked: true, ok: false, hasKey: false, detail: `HTTP ${r.status}` };
           }
         } finally {
           clearTimeout(timer);
@@ -2294,7 +2696,7 @@
       const pet = await getPetProfile(petId);
       state.petName = pet.name;
       $("petNameBadge").textContent = `${pet.name}${pet.breed ? " · " + pet.breed : ""}`;
-      $("ctxNow").textContent = CTX_LABELS[state.contextTag] || "일상 관찰";
+      $("ctxNow").textContent = CTX_LABELS[state.contextTag] || "일상";
 
       paintConnStatus();
       if (!workerHealth.checked) probeWorkerHealth();
@@ -2476,11 +2878,18 @@
         c.addEventListener("click", () => {
           state.contextTag = c.dataset.ctx;
           document.querySelectorAll("#contextChips .chip").forEach((x) => x.classList.toggle("active", x === c));
-          $("ctxNow").textContent = CTX_LABELS[state.contextTag] || "일상 관찰";
+          $("ctxNow").textContent = CTX_LABELS[state.contextTag] || "일상";
         });
       });
 
-      // 📷 지금 바로 찍어 통역 (capture=environment → 폰 기본 카메라 직결)
+      // 💬 말투 탭 3종 (추가 API 호출 0회)
+      document.querySelectorAll("#toneTabs .tone-tab").forEach((btn) => {
+        btn.addEventListener("click", () => applyTone(btn.dataset.tone));
+      });
+      // 🔊 음성으로 듣기 (Web Speech API · ko-KR)
+      $("ttsBtn").addEventListener("click", speakCurrentTranslation);
+
+      // 📷 사진 찍어 바로 통역 (capture=environment → 폰 기본 카메라 직결)
       $("photoCaptureBtn").addEventListener("click", () => $("photoInput").click());
       $("photoInput").addEventListener("change", (e) => {
         const f = e.target.files && e.target.files[0];

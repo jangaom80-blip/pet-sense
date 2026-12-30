@@ -31,19 +31,32 @@ pet-sense/
 
 ## 입력 방법 (3가지)
 
-1. **📷 지금 바로 찍어 통역** — `<input type="file" accept="image/*" capture="environment">`로 폰 기본 카메라 직결. `getUserMedia` 권한이 필요 없어 인앱 브라우저·웹뷰에서도 오류 없이 바로 촬영→통역됩니다.
-2. **🎙️ 실시간 소리·몸짓 통역** — 카메라+마이크로 3초간 프레임·피치·발성을 모아 통역. `⏹ 지금 멈추고 통역`으로 즉시 종료 가능. `getUserMedia`가 권한/웹뷰 제한으로 막히면 영어 원문 오류 대신 한국어 안내(인앱 브라우저/권한 제한 상태 → 📷 사진 촬영 버튼 · Safari에서 열기)를 띄웁니다.
-3. **🎞️ 영상·사진·소리 불러오기** — 갤러리의 사진 · 영상(5프레임+오디오 추출) · 오디오 파일(16kHz WAV 변환 + 피치/발성 실측 + 파형 이미지)로 통역합니다.
+1. **📷 사진 찍어 바로 통역** — `<input type="file" accept="image/*" capture="environment">`로 폰 기본 카메라 직결. `getUserMedia` 권한이 필요 없어 인앱 브라우저·웹뷰에서도 오류 없이 바로 촬영→통역됩니다.
+2. **🎙️ 3초 소리·몸짓** — 카메라+마이크로 3초간 프레임·피치·발성을 모아 통역. `⏹ 지금 멈추고 통역`으로 즉시 종료 가능. `getUserMedia`가 권한/웹뷰 제한으로 막히면 영어 원문 오류 대신 한국어 안내(인앱 브라우저/권한 제한 상태 → 📷 사진 촬영 버튼 · Safari에서 열기)를 띄웁니다.
+3. **🖼️ 갤러리 불러오기** — 갤러리의 사진 · 영상(5프레임+오디오 추출) · 오디오 파일(16kHz WAV 변환 + 피치/발성 실측 + 파형 이미지)로 통역합니다.
 
 ## 응답 필드
 
-기존 11개 키(`status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer`)를 **그대로 유지(하위호환)**하고, v2에서 3개를 추가했습니다.
+기존 11개 키(`status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer`)를 **그대로 유지(하위호환)**하고, v2에서 3개, v3에서 6개를 추가했습니다.
 
 | 필드 | 설명 |
 |---|---|
 | `humanTranslation` | 반려동물이 보호자에게 직접 말하는 1인칭 한국어 통역 (예: “주인아, 지금 문 앞 소리 신경 쓰여서 잠깐 귀 세웠어! …”) |
 | `emotionTag` | 한눈에 보는 감정·의도 요약 (예: `경계·확인 요청`, `반가움·놀이 요청`) |
 | `expertBasis` | 동물행동학·훈련사·수의학 관점에서 왜 이렇게 통역했는지 1~2문장 근거 |
+
+### v3 확장 필드 (`2026-12-30-interpreter-v3`)
+
+| 필드 | 설명 |
+|---|---|
+| `toneVariants` | `{ cute, savage, vet }` — 귀여운 반말 / 시크한 댕냥체 / 수의사 브리핑 3가지 말투 (추가 API 호출 0회 즉시 전환) |
+| `moodScores` | `{ happiness, excitement, anxiety, discomfort }` 0~100 정수 — 4대 감정 에너지 게이지 |
+| `bodyParts` | 길이 5 배열 `[귀, 눈·동공, 입·수염, 꼬리, 자세]`, 각 `{ part, state, signal: good\|neutral\|caution\|alert }` (안 보이면 "직접 확인 필요") |
+| `doList` | 지금 해 주면 좋은 행동 2~3개 |
+| `dontList` | 절대 하면 안 되는 행동 2개 |
+| `vetRedFlags` | 병원 진료를 권장하는 동반 증상 1~2개 |
+
+모델이 v3 필드를 누락·오타로 반환해도 Worker의 `normalizeV3Fields()`가 v2 필드로부터 안전하게 채웁니다.
 
 통역 근거 자료: Turid Rugaas 카밍 시그널, Feline Grimace Scale, CSU Canine Acute Pain Scale·AAHA, AVSAB·force-free 긍정강화 훈련, ISFM/AAFP 고양이 환경 가이드, 수의학 감별 원칙.
 

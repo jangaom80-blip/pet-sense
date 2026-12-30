@@ -8,6 +8,10 @@
  *
  * 2026-12-27 v2: '동물 언어 통역기' 개편 — 기존 응답 키 100% 하위호환 유지,
  *   humanTranslation / emotionTag / expertBasis 3개 필드 추가.
+ * 2026-12-30 v3: '상위 1% 통역기' — 같은 단일 Gemini 호출 안에서 추가 비용 0원으로
+ *   toneVariants(귀여운 반말/시크한 댕냥체/수의사 브리핑), moodScores(행복·흥분·불안·불편 0~100),
+ *   bodyParts(귀·눈·입·꼬리·자세 5부위 해독), doList / dontList / vetRedFlags 확장 필드 추가.
+ *   모델이 v3 필드를 누락·오타 반환해도 서버 정규화(normalizeV3Fields)가 v2 필드로부터 안전하게 채운다.
  *
  * 환경 변수 (Settings -> Variables and Secrets)
  *   GEMINI_API_KEY           (필수, Secret) Google AI Studio Gemini API 키
@@ -41,7 +45,12 @@ const REQUIRED_RESULT_KEYS = [
 // v2 '사람말 통역' 3종 필드
 const TRANSLATION_KEYS = ["humanTranslation", "emotionTag", "expertBasis"];
 const REQUIRED_RESULT_KEYS_V2 = [...REQUIRED_RESULT_KEYS, ...TRANSLATION_KEYS];
-const RULEBOOK_VERSION = "2026-12-27-interpreter-v2";
+// v3 '상위 1% 통역기' 확장 필드 (전부 서버 정규화로 보장 — 모델 누락 시에도 응답에 항상 존재)
+const V3_TONE_KEYS = ["cute", "savage", "vet"];
+const V3_MOOD_KEYS = ["happiness", "excitement", "anxiety", "discomfort"];
+const V3_BODY_PARTS = ["귀", "눈·동공", "입·수염", "꼬리", "자세"];
+const V3_FIELDS = ["toneVariants", "moodScores", "bodyParts", "doList", "dontList", "vetRedFlags"];
+const RULEBOOK_VERSION = "2026-12-30-interpreter-v3";
 
 // 통역의 근거가 되는 공신력 있는 동물행동학·훈련사·수의학 자료
 const EXPERT_SOURCES = {
@@ -179,7 +188,40 @@ const RESPONSE_SCHEMA = {
     disclaimer: { type: "STRING" },
     humanTranslation: { type: "STRING" },
     emotionTag: { type: "STRING" },
-    expertBasis: { type: "STRING" }
+    expertBasis: { type: "STRING" },
+    // ── v3 확장 필드 ──
+    toneVariants: {
+      type: "OBJECT",
+      properties: {
+        cute: { type: "STRING" },
+        savage: { type: "STRING" },
+        vet: { type: "STRING" }
+      }
+    },
+    moodScores: {
+      type: "OBJECT",
+      properties: {
+        happiness: { type: "INTEGER" },
+        excitement: { type: "INTEGER" },
+        anxiety: { type: "INTEGER" },
+        discomfort: { type: "INTEGER" }
+      }
+    },
+    bodyParts: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          part: { type: "STRING" },
+          state: { type: "STRING" },
+          signal: { type: "STRING", enum: ["good", "neutral", "caution", "alert"] }
+        },
+        required: ["part", "state", "signal"]
+      }
+    },
+    doList: { type: "ARRAY", items: { type: "STRING" } },
+    dontList: { type: "ARRAY", items: { type: "STRING" } },
+    vetRedFlags: { type: "ARRAY", items: { type: "STRING" } }
   }
 };
 
@@ -241,6 +283,22 @@ ${sourcesText}
 3) expertBasis: 왜 이렇게 통역했는지 동물행동학·훈련사·수의학 관점의 근거 1~2문장. 매칭된 룰의 [근거]와 실제 관찰 지표를 자연스럽게 연결해 설명. 예: "카밍 시그널의 입술 핥기·시선 회피는 갈등을 피하려는 신호이고, 현재 반 걸음 물러선 자세도 긴장 완화를 위한 몸짓입니다." 병명을 단정하지 말 것.
 4) indicators(ears·eyes·tail·posture·vocal)의 score는 반드시 한국어 짧은 표현으로 쓴다. 예: "정상", "이완", "집중", "경계", "긴장", "높음", "관찰 불가", "무음", "동공 확대". note도 한국어 한 문장으로 쓴다. (영어 토큰 normal/soft/unknown/silent 금지)
 5) 모든 텍스트 필드는 한국어로 쓴다(전문 용어·Hz·dB 단위만 예외).
+
+[v3 확장 필드 — 같은 JSON 안에 함께 출력, 추가 호출 없음]
+6) toneVariants: 같은 통역을 말투만 바꾼 3종.
+   - cute: 귀엽고 다정한 반말 1인칭 사람말 (예: "엄마, 나 지금 간식 쪼금만 주면 안 돼요?"). 1~2문장, 30~110자.
+   - savage: 시크하고 웃긴 댕냥체 1인칭 통역. 보호자를 "집사"라고 부르며 거만하지만 애정 있게 (예: "집사야, 눈치 챙겨라. 지금 배고픈 거 안 보이냐?"). 1~2문장, 30~110자.
+   - vet: 보호자에게 차분하게 설명하는 행동학·수의사 브리핑 톤. "보호자님, …"으로 시작해 현재 관찰 신호와 대응을 해설. 2~3문장, 60~220자. 병명은 단정하지 않는다.
+   - painAlertLevel이 high이면 savage라도 가벼운 농담·비하 금지, 단순명확한 경고체로 쓴다.
+7) moodScores: 지금 관찰된 신호로 추정한 4대 감정 에너지. 각 0~100 정수.
+   - happiness(행복), excitement(흥분), anxiety(불안), discomfort(불편). 통증·경고가 높으면 discomfort·anxiety를 높게, 놀이·애정·이완이면 happiness·excitement를 높게. 네 값이 모두 달라야 할 필요는 없지만 관찰 근거에 맞게.
+8) bodyParts: 반드시 5개, 순서는 [귀, 눈·동공, 입·수염, 꼬리, 자세]. 각 항목은 {"part": 부위명, "state": 한 줄 관찰(8~30자), "signal": "good"|"neutral"|"caution"|"alert"}.
+   - signal 기준: good=안정·긍정 신호, neutral=중립·정보 없음, caution=주의·경계, alert=통증·강한 경고.
+   - 사진/영상/소리에 그 부위가 보이지 않거나 판단할 수 없으면 state를 "직접 확인 필요", signal "neutral"로 정직하게 쓰고 없는 사실을 지어내지 않는다. 특히 입·수염은 보이지 않으면 그렇게 쓴다.
+9) doList: 보호자가 지금 바로 해 주면 좋은 행동 2~3개(짧은 완결 문장, 15~45자).
+10) dontList: 절대 하면 안 되는 행동 2개(짧은 완결 문장, 15~45자).
+11) vetRedFlags: 이런 증상이 동반되면 병원 진료를 권장하는 신호 1~2개(짧은 완결 문장). painAlertLevel이 high이면 응급 신호부터.
+12) status="unreadable"이면 toneVariants 3종 모두 다시 촬영을 권하는 짧은 문구, bodyParts 5개 모두 "직접 확인 필요"/neutral, moodScores는 모든 값 0~20 범위로 보수적으로.
 
 [판단 우선순위 — 엄수]
 1순위(안전 최우선): 급성 통증, 호흡 곤란, 심한 경직, 배뇨/구강/복통 의심(pri: critical/high)이 보이면 [개체 사투리]를 무시하고 통증·경고 신호를 최우선 출력하며 painAlertLevel을 medium 또는 high로 설정한다.
@@ -357,6 +415,179 @@ function sanitizeTranslationFields(parsed, petType) {
   return parsed;
 }
 
+/******************** v3 정규화 — 모델이 누락·오타로 반환해도 v2 필드로 안전하게 채운다 ********************/
+function clampMoodScore(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(100, n));
+}
+
+function cleanStringList(v, maxItems, maxLen) {
+  let arr = [];
+  if (Array.isArray(v)) arr = v;
+  else if (typeof v === "string" && v.trim()) arr = v.split(/\n|•|·\s/);
+  return arr
+    .map((x) => {
+      if (typeof x === "string") return cleanFieldText(x);
+      if (x && typeof x === "object") return cleanFieldText(x.text || x.tip || x.label || x.title || "");
+      return "";
+    })
+    .map((s) => String(s).replace(/^[-•·*\s\d)\.]+/, "").trim())
+    .filter((s) => s.length >= 4)
+    .map((s) => s.slice(0, maxLen))
+    .slice(0, maxItems);
+}
+
+function inferSignalFromText(text) {
+  const t = String(text || "");
+  if (!t.trim()) return "neutral";
+  if (/관찰\s*불가|안\s*보임|직접\s*확인\s*필요|확인\s*불가|미포함|판독\s*불가|무음/.test(t)) return "neutral";
+  if (/통증|고통|경직|납작|웅크|공포|방어|위협|떨림|확대|말림|감춤|뒤로|비정상|부풂|과확대|물기|으르렁|하악/.test(t)) return "alert";
+  if (/긴장|경계|스트레스|예민|민감|주의|산만|불편|다소|약간/.test(t)) return "caution";
+  if (/이완|안정|편안|정상|부드|앞쪽|또렷|신뢰|애정|유연|들림|흔들림|반가움/.test(t)) return "good";
+  return "neutral";
+}
+
+function normalizeSignal(raw) {
+  const r = String(raw ?? "").trim().toLowerCase();
+  if (["good", "neutral", "caution", "alert"].includes(r)) return r;
+  if (/좋|안정|양호|긍정|초록|green/.test(r)) return "good";
+  if (/주의|경계|노랑|yellow|warn|caution/.test(r)) return "caution";
+  if (/위험|통증|긴장|빨강|red|alert|danger/.test(r)) return "alert";
+  if (/보통|중립|회색|gray|grey/.test(r)) return "neutral";
+  return inferSignalFromText(raw);
+}
+
+function normalizeV3Fields(parsed, petType) {
+  const emoji = petType === "cat" ? "🐱" : "🐶";
+  const unreadable = parsed.status === "unreadable";
+  const pain = String(parsed.painAlertLevel || "none");
+  const painHigh = pain === "high";
+  const painMed = pain === "medium";
+  const stateText = `${parsed.primaryState || ""} ${parsed.emotionTag || ""}`;
+  const hv = String(parsed.humanTranslation || "").trim();
+
+  // 1) toneVariants — 귀여운 반말 / 시크한 댕냥체 / 수의사 브리핑
+  const tvRaw = parsed.toneVariants && typeof parsed.toneVariants === "object" && !Array.isArray(parsed.toneVariants) ? parsed.toneVariants : {};
+  const tv = {
+    cute: cleanFieldText(tvRaw.cute || tvRaw.adorable || tvRaw.cuteTone || "").slice(0, 240),
+    savage: cleanFieldText(tvRaw.savage || tvRaw.sassy || tvRaw.roast || tvRaw.dangnyang || "").slice(0, 240),
+    vet: cleanFieldText(tvRaw.vet || tvRaw.doctor || tvRaw.vetBrief || tvRaw.briefing || "").slice(0, 420)
+  };
+  if (!tv.cute || tv.cute.length < 8) {
+    tv.cute = unreadable ? `사진이 흐려서 내 표정이 잘 안 보여… 한 장 더 찍어 줄래? ${emoji}` : hv;
+  }
+  if (!tv.savage || tv.savage.length < 8) {
+    tv.savage = unreadable
+      ? "집사야, 사진이 흐릿하잖아. 다시 한 장 찍어 와라."
+      : `집사야, 눈치 챙겨라. 지금 내 상태는 "${parsed.emotionTag || "통역 완료"}"라고. 조용히 잘 살펴봐라.`;
+  }
+  if (!tv.vet || tv.vet.length < 20) {
+    const basis = String(parsed.expertBasis || "").trim();
+    tv.vet = unreadable
+      ? "보호자님, 현재 사진으로는 안면·자세 신호를 판독하기 어렵습니다. 밝은 곳에서 얼굴과 몸 전체가 보이게 다시 촬영해 주세요."
+      : `보호자님, 현재 관찰된 징후는 "${parsed.primaryState || "관찰 중"}"에 해당합니다. ${basis}`.slice(0, 420);
+  }
+  parsed.toneVariants = { cute: tv.cute, savage: tv.savage, vet: tv.vet };
+
+  // 2) moodScores — 0~100 정수
+  const msRaw = parsed.moodScores && typeof parsed.moodScores === "object" && !Array.isArray(parsed.moodScores) ? parsed.moodScores : {};
+  const readMood = (k) => msRaw[k] ?? msRaw[k[0].toUpperCase() + k.slice(1)] ?? msRaw[k.toUpperCase()] ?? msRaw[`${k}Score`];
+  const heur = { happiness: 55, excitement: 40, anxiety: 25, discomfort: 15 };
+  if (unreadable) { heur.happiness = 15; heur.excitement = 10; heur.anxiety = 20; heur.discomfort = 20; }
+  if (painHigh) { heur.happiness = 20; heur.excitement = 15; heur.anxiety = 55; heur.discomfort = 85; }
+  else if (painMed) { heur.happiness = 40; heur.excitement = 25; heur.anxiety = 45; heur.discomfort = 60; }
+  if (/통증|불편|아픔|아파|병원|웅크|경직/.test(stateText)) {
+    heur.discomfort = Math.max(heur.discomfort, painHigh ? 85 : 55);
+    heur.happiness = Math.min(heur.happiness, 40);
+  }
+  if (/불안|공포|긴장|경계|숨음|스트레스|분리|두려/.test(stateText)) {
+    heur.anxiety = Math.max(heur.anxiety, 60);
+    heur.excitement = Math.min(heur.excitement, 45);
+  }
+  if (/놀이|반가움|신뢰|애정|행복|기대|흥분|친밀|교감|이완|안정/.test(stateText)) {
+    heur.happiness = Math.max(heur.happiness, 72);
+    heur.excitement = Math.max(heur.excitement, /흥분|놀이|반가움|기대/.test(stateText) ? 68 : 48);
+    heur.anxiety = Math.min(heur.anxiety, 22);
+    heur.discomfort = Math.min(heur.discomfort, 18);
+  }
+  if (parsed.vocalCode === "low_growl_or_hiss") heur.anxiety = Math.max(heur.anxiety, 55);
+  if (parsed.vocalCode === "high_short") { heur.excitement = Math.max(heur.excitement, 62); }
+  const moodScores = {};
+  for (const k of V3_MOOD_KEYS) {
+    const n = clampMoodScore(readMood(k));
+    moodScores[k] = n === null ? Math.max(0, Math.min(100, Math.round(heur[k]))) : n;
+  }
+  if (unreadable) for (const k of V3_MOOD_KEYS) moodScores[k] = Math.min(moodScores[k], 25);
+  parsed.moodScores = moodScores;
+
+  // 3) bodyParts — [귀, 눈·동공, 입·수염, 꼬리, 자세] 5개 고정
+  const ind = parsed.indicators && typeof parsed.indicators === "object" ? parsed.indicators : {};
+  const indScore = (k) => {
+    const it = ind[k];
+    return it && typeof it.score === "string" ? cleanFieldText(it.score) : "";
+  };
+  const fallbackStates = [indScore("ears"), indScore("eyes"), "", indScore("tail"), indScore("posture")];
+  const rawParts = Array.isArray(parsed.bodyParts) ? parsed.bodyParts : [];
+  const norm = (s) => String(s ?? "").replace(/\s+/g, "").toLowerCase();
+  parsed.bodyParts = V3_BODY_PARTS.map((part, idx) => {
+    let src = rawParts.find((p) => p && typeof p === "object" && norm(p.part || p.name || p.label) === norm(part));
+    if (!src && rawParts[idx] && typeof rawParts[idx] === "object") src = rawParts[idx];
+    if (!src) src = {};
+    let state = cleanFieldText(src.state || src.observation || src.note || src.desc || "").slice(0, 80);
+    let signal = normalizeSignal(src.signal || src.level || src.status || "");
+    if (!state) {
+      if (unreadable || idx === 2) { state = "직접 확인 필요"; signal = "neutral"; }
+      else {
+        const s = fallbackStates[idx];
+        if (s && !/관찰\s*불가|안\s*보임|미포함|무음|unknown/i.test(s)) { state = s.slice(0, 80); signal = inferSignalFromText(s); }
+        else { state = "직접 확인 필요"; signal = "neutral"; }
+      }
+    }
+    if (unreadable) { state = "직접 확인 필요"; signal = "neutral"; }
+    return { part, state, signal };
+  });
+
+  // 4) doList — 지금 해 줄 것 2~3개
+  let doList = cleanStringList(parsed.doList, 3, 120);
+  if (doList.length < 2) {
+    const guide = Array.isArray(parsed.actionGuide) ? parsed.actionGuide : [];
+    for (const g of guide) {
+      if (doList.length >= 3) break;
+      const s = cleanFieldText(g).slice(0, 120);
+      if (s && s.length >= 4 && !doList.includes(s)) doList.push(s);
+    }
+  }
+  const doDefaults = unreadable
+    ? ["밝은 곳에서 아이의 얼굴과 몸이 다 보이게 다시 촬영해 주세요", "한 번 더 찍어 상태를 확인해 주세요"]
+    : painHigh
+      ? ["아이를 조용하고 따뜻한 곳에 편히 눕혀 지켜봐 주세요", "식욕·배변·활동량을 메모해 수의사에게 보여 주세요", "같은 자세가 계속되면 즉시 진료를 예약해 주세요"]
+      : ["아이가 편히 쉴 수 있게 조용한 공간을 만들어 주세요", "평소와 다른 식욕·배변·활동량이 있는지 한 번 살펴봐 주세요"];
+  for (const d of doDefaults) { if (doList.length >= 2) break; if (!doList.includes(d)) doList.push(d); }
+  parsed.doList = doList.slice(0, 3);
+
+  // 5) dontList — 절대 하면 안 되는 행동 2개
+  let dontList = cleanStringList(parsed.dontList, 2, 120);
+  const dontDefaults = painHigh
+    ? ["통증 부위를 누르거나 산책·운동을 강제하지 마세요", "임의로 약을 먹이지 말고 진료 전에는 상태만 메모해 주세요"]
+    : petType === "cat"
+      ? ["혼내거나 큰 소리로 쫓지 마세요", "얼굴·배를 억지로 만지거나 강제로 안지 마세요"]
+      : ["혼내거나 소리치지 마세요", "강제로 만지거나 안으려 하지 마세요"];
+  for (const d of dontDefaults) { if (dontList.length >= 2) break; if (!dontList.includes(d)) dontList.push(d); }
+  parsed.dontList = dontList.slice(0, 2);
+
+  // 6) vetRedFlags — 병원 진료 권장 신호 1~2개
+  let vetRedFlags = cleanStringList(parsed.vetRedFlags, 2, 120);
+  const vetDefaults = painHigh
+    ? ["호흡 곤란·경직·쓰러짐·의식 저하가 보이면 즉시 응급 병원에 가세요", "24시간 이상 식사·배변을 못 하거나 구토·혈변이 있으면 병원 진료를 권장합니다"]
+    : ["식욕 저하·구토·설사·무기력이 24시간 이상 이어지면 병원 진료를 권장합니다", "같은 증상이 반복되거나 통증 신호가 심해지면 병원에서 확인해 보세요"];
+  for (const d of vetDefaults) { if (vetRedFlags.length >= (painHigh ? 2 : 1)) break; if (!vetRedFlags.includes(d)) vetRedFlags.push(d); }
+  parsed.vetRedFlags = vetRedFlags.slice(0, 2);
+
+  return parsed;
+}
+
 async function callGeminiModel(model, requestBody, apiKey, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -466,9 +697,11 @@ export default {
         hasGeminiKey: Boolean(env.GEMINI_API_KEY),
         hasKvRateLimit: Boolean(env.RATE_LIMIT_KV),
         interpreter: "animal-to-human",
-        schemaVersion: 2,
+        schemaVersion: 3,
         resultKeys: REQUIRED_RESULT_KEYS_V2,
         translationKeys: TRANSLATION_KEYS,
+        v3Keys: V3_FIELDS,
+        v3BodyParts: V3_BODY_PARTS,
         expertSources: Object.values(EXPERT_SOURCES),
         models: { standard: standardChain[0], deep: deepChain[0], standardChain, deepChain }
       }, 200, cors);
@@ -516,7 +749,7 @@ export default {
           hasAudio
             ? `브라우저 오디오 실측: 중앙 피치 ${audioMetrics.medianPitchHz || 0}Hz, 최대음압 ${audioMetrics.maxDb || -60}dB, 발성 ${audioMetrics.burstCount || 0}회, 평균길이 ${audioMetrics.avgBurstSec || 0}초`
             : `오디오가 없으므로 vocal 지표에는 "오디오 미포함(시각 기반 추정)"이라고 명시하라.`,
-          `첨부 데이터를 종합해 한국어 JSON으로 응답하라. 기존 필드(status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer)에 더해 humanTranslation(1인칭 사람말 통역), emotionTag(감정·의도 요약), expertBasis(행동학·훈련사·수의학 근거)를 반드시 채워라.`
+          `첨부 데이터를 종합해 한국어 JSON으로 응답하라. 기존 필드(status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer)에 더해 humanTranslation(1인칭 사람말 통역), emotionTag(감정·의도 요약), expertBasis(행동학·훈련사·수의학 근거)를 반드시 채워라.`,
         ].join("\n")
       }];
 
@@ -557,7 +790,7 @@ export default {
         return jsonResp({ error: `Gemini API 오류 (${st})`, detail: String((err && err.detail) || "모든 모델 호출 실패").slice(0, 350) }, 502, cors);
       }
 
-      const safeParsed = sanitizeTranslationFields(outcome.parsed, petType);
+      const safeParsed = normalizeV3Fields(sanitizeTranslationFields(outcome.parsed, petType), petType);
       return jsonResp({
         ...safeParsed,
         _meta: { model: outcome.model, remainingToday: rate.remaining, rulebookVersion: RULEBOOK_VERSION }

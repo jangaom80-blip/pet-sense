@@ -12,6 +12,11 @@
  *   toneVariants(귀여운 반말/시크한 댕냥체/수의사 브리핑), moodScores(행복·흥분·불안·불편 0~100),
  *   bodyParts(귀·눈·입·꼬리·자세 5부위 해독), doList / dontList / vetRedFlags 확장 필드 추가.
  *   모델이 v3 필드를 누락·오타 반환해도 서버 정규화(normalizeV3Fields)가 v2 필드로부터 안전하게 채운다.
+ * 2027-01-02 v4: '정확도 업업' — Web Audio 음향 지문(audioMetrics: 피치·억양 기울기·거칠기·발성·
+ *   개체 기준선 편차), 스마트 키프레임 메타(v2Meta: 선명도·움직임 에너지), 개체 프로필/학습 사투리
+ *   (dialectContext)를 프롬프트에 적극 주입하고, 교차 모달 보수 판정 + triage(safe/caution/vet),
+ *   shortLabel, crossModalConflict, 보정된 confidence를 반환한다. 기존 v2/v3 키 100% 유지.
+ *   normalizeV4Fields()가 triage·교차모달 충돌·신뢰도 보정을 서버에서 항상 보장한다.
  *
  * 환경 변수 (Settings -> Variables and Secrets)
  *   GEMINI_API_KEY           (필수, Secret) Google AI Studio Gemini API 키
@@ -50,7 +55,9 @@ const V3_TONE_KEYS = ["cute", "savage", "vet"];
 const V3_MOOD_KEYS = ["happiness", "excitement", "anxiety", "discomfort"];
 const V3_BODY_PARTS = ["귀", "눈·동공", "입·수염", "꼬리", "자세"];
 const V3_FIELDS = ["toneVariants", "moodScores", "bodyParts", "doList", "dontList", "vetRedFlags"];
-const RULEBOOK_VERSION = "2026-12-30-interpreter-v3";
+const V4_TRIAGE = ["safe", "caution", "vet"];
+const V4_FIELDS = ["triage", "shortLabel", "crossModalConflict", "confidence"];
+const RULEBOOK_VERSION = "2026-01-02-interpreter-v4";
 
 // 통역의 근거가 되는 공신력 있는 동물행동학·훈련사·수의학 자료
 const EXPERT_SOURCES = {
@@ -221,7 +228,11 @@ const RESPONSE_SCHEMA = {
     },
     doList: { type: "ARRAY", items: { type: "STRING" } },
     dontList: { type: "ARRAY", items: { type: "STRING" } },
-    vetRedFlags: { type: "ARRAY", items: { type: "STRING" } }
+    vetRedFlags: { type: "ARRAY", items: { type: "STRING" } },
+    // ── v4 정확도 확장 필드 ──
+    triage: { type: "STRING", enum: ["safe", "caution", "vet"] },
+    shortLabel: { type: "STRING" },
+    crossModalConflict: { type: "STRING" }
   }
 };
 
@@ -257,7 +268,7 @@ async function checkRateLimit(request, env) {
   return { allowed: true, remaining: limit - curr - 1 };
 }
 
-function buildSystemPrompt(species, dialectContext, petName) {
+function buildSystemPrompt(species, dialectContext, petName, ctx = {}) {
   const sp = species === "cat" ? "cat" : "dog";
   const spName = sp === "cat" ? "고양이" : "강아지";
   const emoji = sp === "cat" ? "🐱" : "🐶";
@@ -267,6 +278,33 @@ function buildSystemPrompt(species, dialectContext, petName) {
     .join("\n");
   const sourcesText = Object.values(EXPERT_SOURCES).map((s) => `- ${s}`).join("\n");
   const childName = String(petName || "").trim().slice(0, 20) || "우리 아이";
+  const m = ctx.audioMetrics || null;
+  const meta = ctx.v2Meta || {};
+  const prof = ctx.petProfile || {};
+  const ageYears = Number(prof.ageYears);
+  const ageKnown = Number.isFinite(ageYears) && ageYears > 0;
+  const senior = ageKnown && ageYears >= 7;
+  const multiPet = prof.env === "multi";
+  const hasAudio = Boolean(ctx.hasAudio && m && (m.vocalizationCount > 0 || m.avgPitchHz > 0 || m.peakRmsDb > -70));
+  const contourKoMap = { rising: "상승(요구·기대)", falling: "하강(불만·지침·컨디션 저하)", modulated: "변조(흥분·기복 큼)", flat: "평탄(안정·일상)", silent: "무음" };
+  const delta = m && Number.isFinite(m.baselinePitchDeltaPct) ? m.baselinePitchDeltaPct : null;
+  const audioBlock = hasAudio
+    ? [
+        `- 성대 피치: 평균 ${m.avgPitchHz || 0}Hz (최저 ${m.minPitchHz || 0}Hz ~ 최고 ${m.maxPitchHz || 0}Hz), 억양 기울기 ${m.pitchSlope || 0}Hz/s → ${contourKoMap[m.contourType] || m.contourType || "불명"}`,
+        `- 음색 거칠기(roughness): ${m.roughnessScore || 0}/100 (높을수록 거칠고 날카롭거나 낮게 으르렁거림), 스펙트럼 중심 ${m.spectralCentroidHz || 0}Hz, 최대 음압 ${m.peakRmsDb || -60}dB`,
+        `- 발성(VAD): ${m.vocalizationCount || 0}회 · 초당 ${m.vocalizationRatePerSec || 0}회 · 발성 시간 비율 ${Math.round((m.vadActiveRatio || 0) * 100)}%`,
+        delta !== null ? `- 개체 평소 기준선 대비 피치 편차: ${delta > 0 ? "+" : ""}${delta}%` : "- 개체 평소 기준선: 아직 학습 중(비교 불가) — 이번 발성을 기준선 학습 재료로만 참고"
+      ].join("\n")
+    : "- 이번 입력에는 소리 실측값이 없다(사진 단독 또는 무음). 음향 수치를 지어내지 말고 시각 근거만으로 판단하며 confidence를 낮춰라.";
+  const metaBlock = [
+    `- 선별 키프레임: 전체 ${meta.selectedFromFrames || 0}프레임 중 선명도·움직임 상위 ${meta.selectedKeyframes || (ctx.frameCount || 1)}장`, 
+    `- 평균 선명도 ${meta.avgSharpness ?? "측정 안 함"}${meta.avgSharpness !== undefined ? "%" : ""} · 움직임 에너지 ${meta.motionEnergy ?? 0}/100`
+  ].join("\n");
+  const profileBlock = [
+    `- 종: ${spName} · 이름: ${childName}`,
+    `- 나이: ${ageKnown ? ageYears + "세" + (senior ? " (노령 ≥7세 — 관절·비뇨기·인지기능 변화 가중치 적용)" : "") : "미상"}`,
+    `- 생활 환경: ${multiPet ? "다묘/다견 가정 (자원 경쟁·영역 압박·다묘 갈등 룰 가중치 적용)" : prof.env === "single" ? "외동" : "미상"}`
+  ].join("\n");
 
   return `당신은 동물행동학·긍정강화 훈련사·수의학 자료를 근거로 ${spName}의 말을 사람말로 통역하는 '동물 언어 통역기'다.
 반려동물이 보호자에게 직접 말을 거는 1인칭 한국어 통역(humanTranslation)을 만들되, 관찰 근거 없는 오락성 대사("엄마 사랑해", "간식 줘!")를 지어내지 말고 현재 이미지 프레임·오디오·Web Audio 실측 수치·아래 20종 룰북에서 확인된 신호만 사람말로 옮겨라. JSON으로만 답하라.
@@ -300,6 +338,23 @@ ${sourcesText}
 11) vetRedFlags: 이런 증상이 동반되면 병원 진료를 권장하는 신호 1~2개(짧은 완결 문장). painAlertLevel이 high이면 응급 신호부터.
 12) status="unreadable"이면 toneVariants 3종 모두 다시 촬영을 권하는 짧은 문구, bodyParts 5개 모두 "직접 확인 필요"/neutral, moodScores는 모든 값 0~20 범위로 보수적으로.
 
+[v4 정확도 확장 필드 — 같은 JSON 안에 함께 출력]
+13) triage: "safe" | "caution" | "vet" 3단계 최종 판정.
+   - "vet": painAlertLevel high, pri critical/high 룰에 해당하는 뚜렷한 통증·응급 신호(웅크림·경직·호흡 이상·배뇨 곤란·구강 통증·복통 의심), 또는 거칠기 매우 높음 + 피치 급락이 동반될 때.
+   - "caution": painAlertLevel medium, 불편·불안·경계·과자극, 교차 모달 충돌로 보수 판정이 필요할 때, 개체 기준선 대비 피치가 ±20% 이상 벗어났을 때, status unreadable.
+   - "safe": 편안·안정·이완·일상적 요구·놀이·애정 교감.
+   - 반드시 painAlertLevel과 모순되지 않게: high → vet, medium → 최소 caution.
+14) shortLabel: 이 통역을 한눈에 요약하는 4~14자 한국어 라벨. 예: "밥 달라는 울음", "불편·통증 의심", "반가움 인사", "경계·확인 요청".
+15) crossModalConflict: 시각(키프레임·움직임)과 음향(피치·거칠기)의 해석이 서로 충돌하거나, 움직임이 활발한데 소리가 거칠거나 피치가 급변해 단순 놀이로 보기 어려울 때만 한국어 1문장으로 적고, 그 외에는 빈 문자열 ""로 둔다.
+
+[교차 모달 보수 판정 원칙 — 정확도 핵심]
+- 움직임 에너지(motionEnergy)가 높고(≥35) 음색 거칠기(roughnessScore)도 높으면(≥58) "신나서 노는 중"으로 낙관 판정하지 말고 흥분 과열·경계·불편이 섞인 상태로 보고 최소 caution + crossModalConflict 기록.
+- 평균 피치가 개체 기준선 대비 -20% 이상 낮아지거나 +20% 이상 급변했고 거칠기·불안·경직 신호가 동반되면 불편·통증 가능성을 가중해 판정한다.
+- 시각 프레임은 편안해 보이는데 소리가 거칠거나 낮게 깔리면 시각만으로 단정하지 말고 crossModalConflict에 명시하고 triage를 한 단계 보수적으로.
+- 반대로 소리가 없어도(사진 단독) 시각 신호가 뚜렷한 통증·경직이면 그 판단은 유지하되 confidence는 낮춘다.
+- 억양이 상승(rising)이고 거칠기가 낮으면 요구·기대·애정 신호로, 하강(falling)이고 거칠기가 높으면 불만·지침·통증 신호로 가중한다.
+- 녹음에 아무 소리도 없으면(vocalization 0회) "무음"을 근거로 소리를 지어내지 말고 시각 중심으로 판정한다.
+
 [판단 우선순위 — 엄수]
 1순위(안전 최우선): 급성 통증, 호흡 곤란, 심한 경직, 배뇨/구강/복통 의심(pri: critical/high)이 보이면 [개체 사투리]를 무시하고 통증·경고 신호를 최우선 출력하며 painAlertLevel을 medium 또는 high로 설정한다.
 2순위(직접 관찰): 현재 프레임의 귀·눈·꼬리·자세와 오디오(없으면 시각 중심 명시)를 객관 판독한다. 반려동물이 없거나 심한 역광·흔들림이면 억지 해석 대신 status="unreadable", confidence 20 이하로 답한다.
@@ -313,11 +368,20 @@ ${sourcesText}
 [${spName} 판독 기준 룰북 20종]
 ${rulesText}
 
+[개체 프로필 — 판정 가중치]
+${profileBlock}
+
+[객관 측정 음향 지문 (Web Audio 실측값 — 지어내지 말고 그대로 인용)]
+${audioBlock}
+
+[스마트 키프레임 메타 (시각 품질)]
+${metaBlock}
+
 [아이 정보]
 이름: ${childName}
 
-[개체 사투리 및 신체 특성]
-${dialectContext ? dialectContext.slice(0, 450) : "등록된 사투리 없음"}`;
+[개체 사투리·기준선·학습된 개체 언어]
+${dialectContext ? dialectContext.slice(0, 900) : "등록된 사투리 없음"}`;
 }
 
 function sleep(ms) {
@@ -588,6 +652,133 @@ function normalizeV3Fields(parsed, petType) {
   return parsed;
 }
 
+/******************** v4 정확도 — 음향 지문 정규화 · triage · 교차모달 보수 판정 · 신뢰도 보정 ********************/
+function numOr(v, d = 0) {
+  if (v === null || v === undefined || v === "") return d;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : d;
+}
+
+// v4 프론트의 Web Audio 음향 지문과 v3 레거시 지표(medianPitchHz·maxDb·burstCount·avgBurstSec)를 모두 수용한다.
+function normalizeAudioMetrics(raw, legacy, audioAttached) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const l = legacy && typeof legacy === "object" ? legacy : {};
+  const hasV4Shape = ["avgPitchHz", "pitchSlope", "contourType", "roughnessScore", "vocalizationCount", "spectralCentroidHz"].some((k) => k in r);
+  if (hasV4Shape) {
+    const avg = Math.round(numOr(r.avgPitchHz, 0));
+    const cont = ["rising", "falling", "modulated", "flat", "silent"].includes(r.contourType) ? r.contourType : (avg > 0 ? "flat" : "silent");
+    const voc = Math.max(0, Math.round(numOr(r.vocalizationCount, 0)));
+    const peak = Math.round(numOr(r.peakRmsDb, -80));
+    const rawDelta = r.baselinePitchDeltaPct;
+    const delta = rawDelta === null || rawDelta === undefined || rawDelta === "" ? null : Math.round(numOr(rawDelta, 0));
+    return {
+      hasAudio: Boolean(audioAttached) || voc > 0 || avg > 0 || peak > -60,
+      avgPitchHz: avg,
+      minPitchHz: Math.round(numOr(r.minPitchHz, avg)),
+      maxPitchHz: Math.round(numOr(r.maxPitchHz, avg)),
+      pitchSlope: Math.round(numOr(r.pitchSlope, 0)),
+      contourType: cont,
+      spectralCentroidHz: Math.round(numOr(r.spectralCentroidHz, 0)),
+      roughnessScore: Math.max(0, Math.min(100, Math.round(numOr(r.roughnessScore, 0)))),
+      peakRmsDb: peak,
+      vocalizationCount: voc,
+      vocalizationRatePerSec: Number(numOr(r.vocalizationRatePerSec, 0).toFixed(2)),
+      vadActiveRatio: Number(numOr(r.vadActiveRatio, 0).toFixed(2)),
+      baselinePitchDeltaPct: delta
+    };
+  }
+  // v3 레거시 형식 호환
+  const avg = Math.round(numOr(l.medianPitchHz, numOr(r.medianPitchHz, 0)));
+  const bursts = Math.max(0, Math.round(numOr(l.burstCount, numOr(r.burstCount, 0))));
+  const maxDb = Math.round(numOr(l.maxDb, numOr(r.maxDb, -80)));
+  const avgSec = numOr(l.avgBurstSec, numOr(r.avgBurstSec, 0));
+  return {
+    hasAudio: Boolean(audioAttached) && (bursts > 0 || avg > 0 || maxDb > -60),
+    avgPitchHz: avg,
+    minPitchHz: avg,
+    maxPitchHz: avg,
+    pitchSlope: 0,
+    contourType: avg > 0 ? (bursts >= 3 ? "modulated" : "flat") : "silent",
+    spectralCentroidHz: 0,
+    roughnessScore: 0,
+    peakRmsDb: maxDb,
+    vocalizationCount: bursts,
+    vocalizationRatePerSec: Number((bursts / 5).toFixed(2)),
+    vadActiveRatio: 0,
+    baselinePitchDeltaPct: null,
+    avgBurstSec: avgSec
+  };
+}
+
+function normalizeV4Fields(parsed, ctx) {
+  const m = ctx.audioMetrics || {};
+  const meta = ctx.v2Meta || {};
+  const unreadable = parsed.status === "unreadable";
+  const pain = String(parsed.painAlertLevel || "none");
+  const motionEnergy = Math.max(0, numOr(meta.motionEnergy, 0));
+  const avgSharpness = numOr(meta.avgSharpness, 0);
+  const hasAudio = Boolean(m.hasAudio);
+  const delta = m.baselinePitchDeltaPct === null || m.baselinePitchDeltaPct === undefined ? null : Number(m.baselinePitchDeltaPct);
+  const order = { safe: 0, caution: 1, vet: 2 };
+
+  // 1) triage — 모델 응답을 정규화하고 통증 등급·음향 지표로 보수 상향 보정
+  let rawTriage = String(parsed.triage ?? "").trim().toLowerCase();
+  let triage = "";
+  if (/vet|병원|응급|위험|red|high|critical/.test(rawTriage)) triage = "vet";
+  else if (/caution|주의|경계|med|caut|yellow|warn/.test(rawTriage)) triage = "caution";
+  else if (/safe|안정|양호|green|low|none|normal/.test(rawTriage)) triage = "safe";
+  const escalate = (to) => { if (order[to] > order[triage || "safe"]) triage = to; };
+
+  if (unreadable) triage = "caution";
+  else if (pain === "high") triage = "vet";
+  else if (pain === "medium") escalate("caution");
+  if (!triage) triage = pain === "high" ? "vet" : pain === "medium" ? "caution" : "safe";
+
+  if (!unreadable && hasAudio) {
+    if (m.roughnessScore >= 58 && delta !== null && delta <= -20) escalate("caution");
+    if (m.roughnessScore >= 45 && delta !== null && delta <= -35) escalate("vet");
+    if (m.vocalizationCount >= 4 && m.roughnessScore >= 65 && m.contourType === "falling") escalate("caution");
+  }
+
+  // 2) 교차 모달 충돌 — 움직임 활발 + 거칠기 높음이면 단순 놀이 낙관 판정을 막는다
+  let conflict = cleanFieldText(parsed.crossModalConflict || "").slice(0, 240);
+  if (/^(없음|없다|none|null|-|n\/a)$/i.test(conflict)) conflict = "";
+  const crossRisk = !unreadable && hasAudio && motionEnergy >= 35 && m.roughnessScore >= 58;
+  if (crossRisk) {
+    if (!conflict) {
+      conflict = `교차 모달 주의: 움직임 에너지(${Math.round(motionEnergy)})는 활발하지만 음색 거칠기(${m.roughnessScore}/100)가 높아 단순 놀이로 보지 않고 흥분·경계 복합 상태로 보수 판정했습니다.`;
+    }
+    escalate("caution");
+  }
+  parsed.crossModalConflict = conflict || null;
+
+  // 3) shortLabel — 한눈에 보는 4~14자 라벨
+  let shortLabel = cleanFieldText(parsed.shortLabel || "").replace(/^[\s"“'\[\]]+|[\s"”'\[\]]+$/g, "").trim().slice(0, 24);
+  if (!shortLabel || shortLabel.length < 2) {
+    shortLabel = unreadable ? "다시 촬영 필요" : (cleanFieldText(parsed.emotionTag || "") || (triage === "vet" ? "병원 상담 권장" : triage === "caution" ? "주의 관찰 필요" : "안정"));
+  }
+  parsed.shortLabel = shortLabel;
+  parsed.triage = triage;
+
+  // 4) confidence — 시각·음향 일치도와 기준선 학습 성숙도를 반영한 정직한 보정치
+  let conf = Math.max(5, Math.min(95, Math.round(numOr(parsed.confidence, 60))));
+  const baselineReady = Boolean(ctx.baseline && ctx.baseline.ready);
+  if (unreadable) {
+    conf = Math.min(conf, 25);
+  } else {
+    if (hasAudio) conf += m.vocalizationCount > 0 ? 3 : -5;
+    else conf -= 8;
+    if (hasAudio && m.roughnessScore >= 58 && motionEnergy >= 35) conf -= 6;
+    if (avgSharpness >= 45) conf += 2;
+    else if (avgSharpness > 0) conf -= 3;
+    conf += baselineReady ? 4 : -2;
+    if (delta !== null && Math.abs(delta) >= 20) conf -= 2;
+    if (conflict) conf = Math.min(conf, 72);
+  }
+  parsed.confidence = Math.max(15, Math.min(96, Math.round(conf)));
+  return parsed;
+}
+
 async function callGeminiModel(model, requestBody, apiKey, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -697,11 +888,13 @@ export default {
         hasGeminiKey: Boolean(env.GEMINI_API_KEY),
         hasKvRateLimit: Boolean(env.RATE_LIMIT_KV),
         interpreter: "animal-to-human",
-        schemaVersion: 3,
+        schemaVersion: 4,
         resultKeys: REQUIRED_RESULT_KEYS_V2,
         translationKeys: TRANSLATION_KEYS,
         v3Keys: V3_FIELDS,
         v3BodyParts: V3_BODY_PARTS,
+        v4Keys: V4_FIELDS,
+        v4Triage: V4_TRIAGE,
         expertSources: Object.values(EXPERT_SOURCES),
         models: { standard: standardChain[0], deep: deepChain[0], standardChain, deepChain }
       }, 200, cors);
@@ -731,6 +924,9 @@ export default {
         dialectContext = "",
         petName = "",
         audioMetrics = {},
+        legacyMetrics = null,
+        v2Meta = {},
+        petProfile = null,
         frames = [],
         audio = null
       } = body;
@@ -740,16 +936,49 @@ export default {
       }
 
       const hasAudio = Boolean(audio && audio.data && audio.mimeType);
+      const v2 = v2Meta && typeof v2Meta === "object" ? v2Meta : {};
+      const petProfRaw = petProfile || v2.petProfile || {};
+      const petProf = petProfRaw && typeof petProfRaw === "object" ? petProfRaw : {};
+      const m = normalizeAudioMetrics(audioMetrics, legacyMetrics, hasAudio);
+      const baseline = v2.baselineSummary && typeof v2.baselineSummary === "object" ? v2.baselineSummary : null;
+      const ctx = {
+        audioMetrics: m,
+        v2Meta: {
+          selectedFromFrames: Math.round(numOr(v2.selectedFromFrames, frames.length)),
+          selectedKeyframes: frames.length,
+          avgSharpness: v2.avgSharpness === undefined || v2.avgSharpness === null ? undefined : Math.round(numOr(v2.avgSharpness, 0)),
+          motionEnergy: Math.round(numOr(v2.motionEnergy, 0)),
+          keyframeStrategy: String(v2.keyframeStrategy || "")
+        },
+        petProfile: {
+          name: String(petProf.name || petName || "").trim().slice(0, 20),
+          species: petType === "cat" ? "cat" : "dog",
+          ageYears: petProf.ageYears === undefined || petProf.ageYears === null || petProf.ageYears === "" ? null : numOr(petProf.ageYears, null),
+          env: ["single", "multi"].includes(petProf.env) ? petProf.env : null,
+          breed: String(petProf.breed || "").trim().slice(0, 40)
+        },
+        hasAudio: m.hasAudio,
+        frameCount: frames.length,
+        baseline
+      };
+
+      const delta = m.baselinePitchDeltaPct;
+      const audioLine = m.hasAudio
+        ? `Web Audio 음향 지문(실측): 평균 피치 ${m.avgPitchHz}Hz (${m.minPitchHz}~${m.maxPitchHz}Hz), 억양 기울기 ${m.pitchSlope}Hz/s(${m.contourType}), 음색 거칠기 ${m.roughnessScore}/100, 스펙트럼 중심 ${m.spectralCentroidHz}Hz, 최대음압 ${m.peakRmsDb}dB, 발성 ${m.vocalizationCount}회(초당 ${m.vocalizationRatePerSec}회, 발성 비율 ${Math.round(m.vadActiveRatio * 100)}%), 개체 기준선 대비 피치 편차 ${delta === null ? "비교 불가(기준선 학습 중)" : (delta > 0 ? "+" : "") + delta + "%"}`
+        : `오디오 실측 없음(사진 단독 또는 무음). 음향 수치를 절대 지어내지 말고 vocal 지표에는 "오디오 미포함(시각 기반 추정)"이라고 명시하라.`;
+      const metaLine = `스마트 키프레임: ${ctx.v2Meta.selectedFromFrames}프레임 중 선별 ${frames.length}장, 평균 선명도 ${ctx.v2Meta.avgSharpness === undefined ? "측정 안 함" : ctx.v2Meta.avgSharpness + "%"}, 움직임 에너지 ${ctx.v2Meta.motionEnergy}/100`;
+      const profileLine = `개체 프로필: ${petType === "cat" ? "고양이" : "강아지"} ${ctx.petProfile.name || "이름 미상"} · 나이 ${ctx.petProfile.ageYears === null ? "미상" : ctx.petProfile.ageYears + "세" + (ctx.petProfile.ageYears >= 7 ? "(노령)" : "")} · 환경 ${ctx.petProfile.env === "multi" ? "다묘/다견" : ctx.petProfile.env === "single" ? "외동" : "미상"}`;
 
       const userParts = [{
         text: [
           `대상: ${petType === "cat" ? "고양이" : "강아지"} | 아이 이름: ${String(petName || "").trim().slice(0, 20) || "미상"} | 모드: ${mode === "deep" ? "정밀·통증 우선" : "일반 분석"}`,
           `입력 방식: ${sourceType} (프레임 ${frames.length}장, 오디오 ${hasAudio ? "포함" : "없음-시각 중심 판독"})`,
           `상황 태그: ${contextTag}`,
-          hasAudio
-            ? `브라우저 오디오 실측: 중앙 피치 ${audioMetrics.medianPitchHz || 0}Hz, 최대음압 ${audioMetrics.maxDb || -60}dB, 발성 ${audioMetrics.burstCount || 0}회, 평균길이 ${audioMetrics.avgBurstSec || 0}초`
-            : `오디오가 없으므로 vocal 지표에는 "오디오 미포함(시각 기반 추정)"이라고 명시하라.`,
-          `첨부 데이터를 종합해 한국어 JSON으로 응답하라. 기존 필드(status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer)에 더해 humanTranslation(1인칭 사람말 통역), emotionTag(감정·의도 요약), expertBasis(행동학·훈련사·수의학 근거)를 반드시 채워라.`,
+          profileLine,
+          audioLine,
+          metaLine,
+          `개체 사투리·기준선\n${dialectContext ? String(dialectContext).slice(0, 900) : "없음"}`,
+          `첨부 데이터를 종합해 한국어 JSON으로 응답하라. 기존 필드(status, primaryState, confidence, painAlertLevel, vocalCode, matchedPatternId, dialectApplied, dialectReason, indicators, actionGuide, disclaimer)와 v2 필드(humanTranslation, emotionTag, expertBasis), v3 필드(toneVariants, moodScores, bodyParts, doList, dontList, vetRedFlags), v4 필드(triage, shortLabel, crossModalConflict)를 모두 반드시 채워라.`,
         ].join("\n")
       }];
 
@@ -764,7 +993,7 @@ export default {
       }
 
       const requestBody = {
-        systemInstruction: { parts: [{ text: buildSystemPrompt(petType, dialectContext, petName) }] },
+        systemInstruction: { parts: [{ text: buildSystemPrompt(petType, dialectContext, petName, ctx) }] },
         contents: [{ role: "user", parts: userParts }],
         generationConfig: {
           temperature: 0.2,
@@ -790,10 +1019,10 @@ export default {
         return jsonResp({ error: `Gemini API 오류 (${st})`, detail: String((err && err.detail) || "모든 모델 호출 실패").slice(0, 350) }, 502, cors);
       }
 
-      const safeParsed = normalizeV3Fields(sanitizeTranslationFields(outcome.parsed, petType), petType);
+      const safeParsed = normalizeV4Fields(normalizeV3Fields(sanitizeTranslationFields(outcome.parsed, petType), petType), ctx);
       return jsonResp({
         ...safeParsed,
-        _meta: { model: outcome.model, remainingToday: rate.remaining, rulebookVersion: RULEBOOK_VERSION }
+        _meta: { model: outcome.model, remainingToday: rate.remaining, rulebookVersion: RULEBOOK_VERSION, schemaVersion: 4 }
       }, 200, cors);
     } catch (err) {
       return jsonResp({ error: "Worker 내부 오류", detail: String(err.message || err) }, 500, cors);
